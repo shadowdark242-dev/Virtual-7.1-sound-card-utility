@@ -95,7 +95,10 @@ footer{padding:0 16px;height:34px;background:#1b2a3a;gap:18px;border-top:1px sol
 #micEq .bottom{height:36px}
 dialog{padding:0;border:1px solid #53677b;border-radius:6px;width:min(460px,94%);background:#222e39;color:inherit;box-shadow:0 20px 64px #0009}
 dialog::backdrop{background:#050b14a8}
-dialog .control{gap:20px}
+dialog .control{gap:12px}
+dialog{max-height:94vh;overflow:auto}
+#performanceMetrics{display:flex;gap:18px}
+#performanceMetrics[hidden]+#dropouts{margin-left:auto}
 dialog input{width:100%;background:#141e28;border:1px solid #495c6e;padding:9px;color:#d9eaff;border-radius:4px}
 dialog pre{margin:0;padding:12px;color:#93d3ff;background:#141e28;white-space:pre-wrap;max-height:112px;overflow:auto}
 dialog .bottom{height:46px}
@@ -141,7 +144,12 @@ nav button{font-size:12px;padding:0 3px;gap:4px}header small,.route>svg{display:
 <small>Preview only. Changes last until reload and do not affect Windows.</small>
 <label>Start with Windows<button class="switch" aria-label="Start with Windows"></button></label>
 <label>Diagnostic log<button id="logging" class="switch active" aria-label="Enable logging"></button></label>
+<label>Show latency and DSP load<button id="showMetrics" class="switch active" aria-label="Show latency and DSP load"></button></label>
 <details><summary style="cursor:pointer;color:#92ccff">View session log</summary><pre id="log">UI preview opened</pre></details>
+<div>
+<div class="row">Windows Audio<button id="restartAudio" class="push">Restart service</button></div>
+<small id="restartAudioStatus" role="status">Temporarily interrupts system audio.</small>
+</div>
 <div>
 <div class="row">VB-Cable<button id="installCable" class="primary push">Download &amp; install</button></div>
 <small id="installStatus" role="status">Preview only. No driver will be downloaded or installed.</small>
@@ -149,7 +157,7 @@ nav button{font-size:12px;padding:0 3px;gap:4px}header small,.route>svg{display:
 <label for="folder">Impulse response folder (HRIR)</label>
 <input id="folder" placeholder="Enter a folder path" value="C:\Program Files\EqualizerAPO\config\HeSuVi\hrir">
 </div>
-<div class="tools bottom"><small>Virtual 7.1</small><span>Version 0.1.2</span></div>
+<div class="tools bottom"><small>Virtual 7.1</small><span>Version 0.1.3</span></div>
 </dialog>
 <div class="route">
 <label><span class="caption">Input</span><select id="source"><option>CABLE Output (VB-Audio)</option><option>Default recording device</option></select></label>
@@ -177,7 +185,7 @@ nav button{font-size:12px;padding:0 3px;gap:4px}header small,.route>svg{display:
 <div class="tools bottom"><span>Frequency · Hz</span><small>±12 dB</small></div></article>
 <div class="stack" id="effects"></div></section>
 <section hidden id="mic"><div id="micLeft"><div id="micInput"></div></div><div id="micFx" class="stack"></div></section>
-<footer><span id="status"></span><span id="channels"></span><span>48 kHz · 24 bit</span><span class="push">Latency — ms</span><span>CPU — %</span><span>Simulated meters · No audio</span></footer>
+<footer><span id="status"></span><span id="channels"></span><span id="audioFormat">48 kHz · 24 bit</span><div id="performanceMetrics" class="push"><span id="latencyMetric">Latency — ms</span><span id="dspMetric">CPU — %</span></div><span id="dropouts">Simulated meters · No audio</span></footer>
 </main>
 <script>
 const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
@@ -200,6 +208,7 @@ const on=el=>el.classList.contains('active')
 function set(el,v){el.classList.toggle('active',v);el.setAttribute('aria-pressed',v)}
 $('#settings').onclick=()=>$('#preferences').showModal()
 $('#closeSettings').onclick=()=>$('#preferences').close()
+$('#restartAudio').onclick=()=>$('#restartAudioStatus').textContent='Preview only. Windows Audio was not restarted.'
 function logEvent(message){
  if(on($('#logging')))$('#log').textContent=($('#log').textContent+'\n'+new Date().toLocaleTimeString()+'  '+message).split('\n').slice(-100).join('\n')
 }
@@ -383,5 +392,6 @@ all('.switch,.strip button').forEach(b=>{
  b.onclick=()=>{set(b,!on(b));sync();if(b.closest("dialog"))logEvent(b.getAttribute("aria-label")+" "+(on(b)?"on":"off"))}
  sync()
 })
+$('#showMetrics').addEventListener('click',()=>$('#performanceMetrics').hidden=!on($('#showMetrics')))
 </script>
 </html>

@@ -1,7 +1,8 @@
 // Loaded only in the embedded desktop view.
 clearInterval(previewTimer)
 const send=(op,data={})=>window.chrome.webview.postMessage({op,...data})
-const startSwitch=$('#preferences .switch')
+const startSwitch=$('#preferences [aria-label="Start with Windows"]')
+let audioRestartBusy=false
 const micSwitch=$('#micInput .switch')
 const micSource=$('#micInput select')
 $('#micInput .control').style.columnGap='20px'
@@ -32,6 +33,14 @@ $('#installStatus').textContent='Official setup requires administrator approval 
 $('#log').textContent='Virtual 7.1 started'
 $('#preferences details').insertAdjacentHTML('beforebegin','<button id="logs">Open diagnostic logs</button>')
 $('#logs').onclick=()=>send('logs')
+$('#restartAudio').onclick=()=>{
+ if(audioRestartBusy)return
+ stopTest()
+ audioRestartBusy=true
+ $('#restartAudio').disabled=true
+ $('#restartAudioStatus').textContent='Waiting for administrator approval…'
+ send('restartAudio')
+}
 addEventListener('error',e=>send('diagnostic',{message:String(e.message)+' line '+e.lineno}))
 addEventListener('unhandledrejection',e=>send('diagnostic',{message:String(e.reason)}))
 $('#folder').insertAdjacentHTML('afterend','<div class="row"><button id="browse">Browse…</button><button id="refresh">Refresh</button><button id="sound">Windows Sound</button></div><small id="advice"></small>')
@@ -52,8 +61,8 @@ $('#eq .flat').click()
 $('#effects .active').click()
 $('#bank input[aria-label="Master gain"]').value=-12
 all('.track input').at(-1).oninput()
-$('footer span:nth-child(3)').textContent='DSP · 48 kHz'
-$('footer span:last-child').textContent='Idle'
+$('#audioFormat').textContent='DSP · 48 kHz'
+$('#dropouts').textContent='Idle'
 $('#test').title='Play the spoken surround test at the current master level'
 const order=[0,1,2,3,6,7,4,5]
 const channelNames=['Front left','Front right','Center','Subwoofer','Side left','Side right','Rear left','Rear right']
@@ -112,12 +121,14 @@ all('nav button').forEach(b=>b.addEventListener('click',checkSource))
 const configInputs=all('input[type=range],.preset,#format')
 const toggles=all('article .switch,.strip button,#logging')
 function getState(){
- return {values:configInputs.map(b=>b.value),toggles:toggles.map(on),power:on(power),logging:on($('#logging')),
+ return {values:configInputs.map(b=>b.value),toggles:toggles.map(on),power:on(power),logging:on($('#logging')),showMetrics:on($('#showMetrics')),
   devices:[$('#source'),$('#dest'),micSource,micOut].map(b=>b.value),
   folder:$('#folder').value,profiles:slots.map(i=>profile.options[i]?.value||''),slot,favorites:[...favorites],pos}
 }
 function putState(s){
  if(!s?.values)return
+ set($('#showMetrics'),s.showMetrics!==false)
+ $('#performanceMetrics').hidden=!on($('#showMetrics'))
  toggles.forEach((b,i)=>{if(b!==micSwitch&&typeof s.toggles[i]==='boolean'&&s.toggles[i]!==on(b))b.click()})
  configInputs.forEach((b,i)=>{
   if(s.values[i]===undefined)return
@@ -248,11 +259,17 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
   $('#installStatus').textContent=m.message;$('#installCable').disabled=m.busy
   logEvent(m.message)
  }
+ if(m.op==='restartAudio'){
+  audioRestartBusy=m.busy
+  $('#restartAudio').disabled=m.busy
+  $('#restartAudioStatus').textContent=m.message
+  if(!m.busy)logEvent(m.message)
+ }
  if(m.op==='error'){logEvent(m.message);$('#advice').textContent=m.message}
  if(m.op==='diagnostic')logEvent(m.message)
  if(m.op==='stats'){
   const stream=$('#mic').hidden?m.play:m.mic
-  $('#status').textContent=m.error||(!on(power)?'Engine off':stream.error?'WASAPI '+stream.error:stream.n?'● Streaming':'Idle')
+  $('#status').textContent=audioRestartBusy?'Restarting Windows Audio…':m.error||(!on(power)?'Engine off':stream.error?'WASAPI '+stream.error:stream.n?'● Streaming':'Idle')
   $('#status').style.color=m.error||stream.error?'#ffa680':'#76d7bb'
   if(stream.error&&lastError!==stream.error)logEvent('Audio error '+stream.error)
   lastError=stream.error
@@ -260,9 +277,11 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
   refreshLayout()
   if($('#mic').hidden)$('#channels').textContent=stream.n?stream.n+' in · '+(layout()===8?'7.1':layout()===6?'5.1':'Stereo')+(on($('#upmix'))&&layout()<=2?' upmix':'')+' → 2 out':'Playback'
   checkSource()
-  $('footer span:nth-child(4)').textContent='Est. '+stream.ms+' ms'
-  $('footer span:nth-child(5)').textContent='DSP '+(stream.cpu/10).toFixed(1)+'%'
-  $('footer span:last-child').textContent=stream.drops+' discontinuities'
+  if(on($('#showMetrics'))){
+   $('#latencyMetric').textContent='Est. '+stream.ms+' ms'
+   $('#dspMetric').textContent='DSP '+(stream.cpu/10).toFixed(1)+'%'
+  }
+  $('#dropouts').textContent=stream.drops+' discontinuities'
   if(!$('#mix').hidden){
    [...order,8,9].forEach((n,i)=>meter(i,channelEnabled(Math.min(i,8))?m.play.peaks[n]:0))
    if(voiceTest){

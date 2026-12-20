@@ -33,7 +33,7 @@ Copy-Item -LiteralPath 'win\JSON-LICENSE.txt' -Destination $stage
 Copy-Item -LiteralPath 'win\STB-LICENSE.txt' -Destination $stage
 $payload = Join-Path $Output 'Virtual71-portable.zip'
 Compress-Archive -Path "$stage\*" -DestinationPath $payload -Force
-& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ "/out:$Output\Virtual71-Setup.exe" "/resource:$payload,payload.zip" /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /reference:Microsoft.CSharp.dll win\Setup.cs
+& "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ "/out:$Output\Virtual71-Setup.exe" "/resource:$payload,payload.zip" /win32icon:win\Virtual71.ico /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /reference:Microsoft.CSharp.dll win\Setup.cs
 Assert-CommandSucceeded
 $verify = Join-Path $PWD ("build\verify-" + [guid]::NewGuid())
 $process = Start-Process -FilePath "$Output\Virtual71-Setup.exe" -ArgumentList @('--verify',('"' + $verify + '"')) -WindowStyle Hidden -Wait -PassThru

@@ -38,6 +38,10 @@ fs::path home, exe, folder;
 std::set<std::string> profiles;
 NOTIFYICONDATAW tray{};
 HANDLE setup = nullptr;
+HANDLE audioRestartProcess = nullptr;
+bool audioRestarting = false;
+ULONGLONG audioResumeAt = 0, audioResumeDeadline = 0;
+DWORD audioRestartExit = 1;
 std::string audioError;
 std::wstring initialPage;
 Json saved;
@@ -285,6 +289,12 @@ Json stats(Engine &engine) {
           {"error", error.str()}};
 }
 void install() {
+  if (audioRestarting) {
+    post({{"op", "install"},
+          {"busy", false},
+          {"message", "Wait for Windows Audio to restart."}});
+    return;
+  }
   if (setup || smoke)
     return;
   if (MessageBoxW(
@@ -314,6 +324,71 @@ void install() {
         {"message", setup ? "Downloading and verifying setup…"
                           : "Could not launch PowerShell."}});
 }
+void resumeAfterAudioRestart() {
+  audioRestarting = false;
+  audioResumeAt = 0;
+  std::string message = audioRestartExit == 0
+                            ? "Windows Audio restarted. Devices refreshed."
+                            : "Windows Audio restart failed or was cancelled.";
+  try {
+    scan(false);
+  } catch (...) {
+    message += " Use Refresh to reconnect devices.";
+    issue("ERROR Failed to refresh after Windows Audio restart");
+  }
+  diagnostics.write(std::string(audioRestartExit == 0 ? "INFO " : "WARN ") +
+                    message);
+  post({{"op", "restartAudio"}, {"busy", false}, {"message", message}});
+}
+void restartAudio() {
+  if (audioRestarting)
+    return;
+  if (smoke || setup) {
+    post({{"op", "restartAudio"},
+          {"busy", false},
+          {"message", "Windows Audio restart is unavailable right now."}});
+    return;
+  }
+  audioRestarting = true;
+  audioRestartExit = 1;
+  playback.stop();
+  microphone.stop();
+  diagnostics.write("INFO Windows Audio restart requested");
+  post({{"op", "restartAudio"},
+        {"busy", true},
+        {"message", "Waiting for administrator approval…"}});
+  wchar_t system[MAX_PATH]{};
+  GetSystemDirectoryW(system, MAX_PATH);
+  const auto shell =
+      fs::path(system) / L"WindowsPowerShell\\v1.0\\powershell.exe";
+  // Only the fixed service operation runs with administrator permissions.
+  constexpr auto args =
+      L"-NoLogo -NoProfile -NonInteractive -Command \""
+      L"try { Restart-Service -Name Audiosrv -Force -ErrorAction Stop; "
+      L"(Get-Service -Name "
+      L"Audiosrv).WaitForStatus('Running',[TimeSpan]::FromSeconds(15)); exit 0 "
+      L"} "
+      L"catch { try { Start-Service -Name Audiosrv -ErrorAction Stop } catch "
+      L"{}; exit 1 }\"";
+  SHELLEXECUTEINFOW info{};
+  info.cbSize = sizeof info;
+  info.fMask = SEE_MASK_NOCLOSEPROCESS;
+  info.hwnd = window;
+  info.lpVerb = L"runas";
+  info.lpFile = shell.c_str();
+  info.lpParameters = args;
+  info.nShow = SW_HIDE;
+  if (ShellExecuteExW(&info) && info.hProcess) {
+    audioRestartProcess = info.hProcess;
+    post({{"op", "restartAudio"},
+          {"busy", true},
+          {"message", "Restarting Windows Audio…"}});
+  } else {
+    diagnostics.write("WARN Windows Audio restart launch failed: " +
+                      std::to_string(GetLastError()));
+    resumeAfterAudioRestart();
+  }
+}
 void receive(const Json &data) {
   auto op = data.at("op").get<std::string>();
   if (op != "configure")
@@ -327,6 +402,13 @@ void receive(const Json &data) {
   else if (op == "diagnostic")
     diagnostics.write("ERROR WebView " +
                       data.value("message", "Unknown exception"));
+  else if (op == "restartAudio")
+    restartAudio();
+  else if (audioRestarting &&
+           (op == "scan" || op == "browse" || op == "format"))
+    post({{"op", "restartAudio"},
+          {"busy", true},
+          {"message", "Wait for Windows Audio to restart."}});
   else if (op == "scan") {
     folder = wide(data.at("folder").get<std::string>());
     scan(false);
@@ -364,14 +446,16 @@ void receive(const Json &data) {
     auto previous = audioError;
     diagnostics.enable(data.at("state").value("logging", true));
     audioError.clear();
-    configure(playback, data.at("play"), false);
-    if (data.at("mic").at("enabled").get<bool>() &&
-        data.at("play").at("src") ==
-            "loop:" + data.at("mic").at("dst").get<std::string>()) {
-      microphone.stop();
-      audioError = "Choose a separate mic route";
-    } else
-      configure(microphone, data.at("mic"), true);
+    if (!audioRestarting) {
+      configure(playback, data.at("play"), false);
+      if (data.at("mic").at("enabled").get<bool>() &&
+          data.at("play").at("src") ==
+              "loop:" + data.at("mic").at("dst").get<std::string>()) {
+        microphone.stop();
+        audioError = "Choose a separate mic route";
+      } else
+        configure(microphone, data.at("mic"), true);
+    }
     if (!audioError.empty() && previous != audioError)
       issue("WARN " + audioError);
     if (smoke)
@@ -535,7 +619,7 @@ LRESULT CALLBACK procedure(HWND h, UINT msg, WPARAM w, LPARAM l) {
     return 0;
   case WM_TIMER:
     if (w == 4) {
-      if (ready && defaultOutput() != systemOutput) {
+      if (ready && !audioRestarting && defaultOutput() != systemOutput) {
         try {
           scan(false);
         } catch (...) {
@@ -552,6 +636,28 @@ LRESULT CALLBACK procedure(HWND h, UINT msg, WPARAM w, LPARAM l) {
     if (w == 3) {
       DestroyWindow(h);
       return 0;
+    }
+    if (audioRestartProcess &&
+        WaitForSingleObject(audioRestartProcess, 0) == WAIT_OBJECT_0) {
+      GetExitCodeProcess(audioRestartProcess, &audioRestartExit);
+      CloseHandle(audioRestartProcess);
+      audioRestartProcess = nullptr;
+      audioResumeAt = GetTickCount64() + 1500;
+      audioResumeDeadline = audioResumeAt + 10000;
+      post({{"op", "restartAudio"},
+            {"busy", true},
+            {"message", "Waiting for audio devices…"}});
+    }
+    if (audioResumeAt && GetTickCount64() >= audioResumeAt) {
+      bool available = false;
+      try {
+        available = !devices(false).empty();
+      } catch (...) {
+      }
+      if (available || GetTickCount64() >= audioResumeDeadline)
+        resumeAfterAudioRestart();
+      else
+        audioResumeAt = GetTickCount64() + 500;
     }
     if (ready) {
       playMonitor.poll("playback", playback);
@@ -589,6 +695,8 @@ LRESULT CALLBACK procedure(HWND h, UINT msg, WPARAM w, LPARAM l) {
     diagnostics.close();
     if (setup)
       CloseHandle(setup);
+    if (audioRestartProcess)
+      CloseHandle(audioRestartProcess);
     Shell_NotifyIconW(NIM_DELETE, &tray);
     UnregisterHotKey(h, 1);
     UnregisterHotKey(h, 2);
@@ -644,19 +752,27 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command, int) {
   }
   diagnostics.open(home, !saved.is_object() || !saved.contains("logging") ||
                              saved["logging"] != false);
-  diagnostics.write("INFO Virtual 7.1 v0.1.2 started");
+  diagnostics.write("INFO Virtual 7.1 v0.1.3 started");
   if (damaged)
     diagnostics.write("WARN Invalid settings file; using defaults");
   folder = L"C:\\Program Files\\EqualizerAPO\\config\\HeSuVi\\hrir";
   if (saved.contains("folder") && saved["folder"].is_string())
     folder = wide(saved["folder"].get<std::string>());
-  WNDCLASSW wc{};
+  WNDCLASSEXW wc{};
+  wc.cbSize = sizeof(wc);
   wc.hInstance = instance;
   wc.lpfnWndProc = procedure;
   wc.lpszClassName = smoke ? L"V71Smoke" : L"V71Desktop";
   wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
-  wc.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
-  RegisterClassW(&wc);
+  wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(101));
+  wc.hIconSm = static_cast<HICON>(LoadImageW(
+      instance, MAKEINTRESOURCEW(101), IMAGE_ICON,
+      GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
+  if (!wc.hIcon)
+    wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+  if (!wc.hIconSm)
+    wc.hIconSm = wc.hIcon;
+  RegisterClassExW(&wc);
   RECT screen{};
   SystemParametersInfoW(SPI_GETWORKAREA, 0, &screen, 0);
   auto dc = GetDC(nullptr);
@@ -678,7 +794,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command, int) {
     tray.uID = 1;
     tray.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     tray.uCallbackMessage = WM_APP + 1;
-    tray.hIcon = wc.hIcon;
+    tray.hIcon = wc.hIconSm;
     wcscpy_s(tray.szTip, L"Virtual 7.1");
     if (!Shell_NotifyIconW(NIM_ADD, &tray) || wcscmp(command, L"--tray"))
       ShowWindow(window, SW_SHOW);

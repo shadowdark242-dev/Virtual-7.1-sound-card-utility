@@ -2,7 +2,7 @@
 
 A free, open-source Windows utility that turns **any stereo headphone output into a virtual 7.1 sound card**: games and apps send 7.1 (or plain stereo) audio in, and the utility renders it to headphones with HRTF/HRIR convolution, an equalizer and level compensation.
 
-> **Windows x64 preview 0.1.2.** The native WASAPI pipeline and desktop UI are available for testing. Stage 6 listening and hardware acceptance are pending.
+> **Windows x64 preview 0.1.3.** The native WASAPI pipeline and desktop UI are available for testing. Stage 6 listening and hardware acceptance are pending.
 
 ## Run
 
@@ -15,6 +15,8 @@ Install with `Virtual71-Setup.exe` or unzip the entire portable package and run 
 5. Microphone starts disabled every session. Select its input and a **separate** output, then enable it with the engine on. For chat, use a second virtual cable and choose its recording end in the chat app. Physical output is monitoring only. Avoid speaker feedback. This utility does not register a new microphone driver.
 
 Settings and diagnostic logs live in `%LOCALAPPDATA%\Virtual71`. Open **Settings → Open diagnostic logs** for the current and previous files. Diagnostic events include errors, stream changes and grouped dropout counts. No audio samples are recorded. Disable logging in Settings if desired.
+
+**Show latency and DSP load** hides or displays the two performance readouts. The **Restart service** button restarts Windows Audio (Audiosrv) after administrator approval and refreshes the application audio devices. System audio is briefly interrupted.
 
 Channel meters show the selected speaker layout before its channel faders, and Master shows the processed stereo output. Format 7.1 keeps the eight channels separate. 5.1 folds each rear channel into its respective side channel. Stereo folds all channels into left/right and uses direct stereo playback unless Upmix is enabled. Auto follows the capture device layout. The cable itself stays configured for eight channels.
 
