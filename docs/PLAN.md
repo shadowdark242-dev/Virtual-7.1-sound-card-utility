@@ -1,6 +1,22 @@
 # Plan
 
-Status: planning. Last updated 2026-12-20.
+Status: Windows 0.1.0 preview. Stages 1–5 and 7 have initial implementations. Stage 6 is pending. Last updated 2026-12-20.
+
+## Implementation notes
+
+- Prefer loopback on the 8-channel CABLE Input endpoint when CABLE Output exposes only stereo. Shared WASAPI converts to and from 48 kHz float. Routing is explicit. The user keeps control of system defaults.
+- The DSP uses uniform 128-frame partitions, an in-tree FFT, PCM/float WAV reader and linear 44.1 to 48 kHz HRIR conversion. Symmetric 7-channel files use mirrored ear pairs. Separate 14-channel files use both banks. The built-in profile is synthetic.
+- Profile changes prepare a new convolver outside the audio callback and crossfade for 512 frames. The mixer uses gain and stereo panning approximations for speaker movement. The level matcher compares smoothed stereo power to the direct mix. This is an approximation to perceptual loudness. The limiter is sample-peak based.
+- The mic path has independent EQ, gain, mono routing, adaptive level-based noise attenuation, transient suppression, gate and compression. Chat routing requires an available virtual output. The app does not include a microphone driver.
+- Automatic 7.1 format configuration is opt-in and uses the undocumented Windows IPolicyConfig ABI. If unavailable, Windows Sound provides manual configuration. VB-Cable setup is launched explicitly from Settings, checks the official package digest and publisher, and leaves elevation, reboot and driver removal to the user.
+- Known limits include no per-application exclusions, no automatic reconnect after device removal, no adaptive clock resampling for long sessions and no guarantee that pre-existing APO processing can be bypassed. Device changes may restart streams. Stereo upmix on an eight-channel endpoint uses channel activity detection. Force Stereo when needed.
+
+## Dependency record
+
+- [nlohmann/json 3.11.3](https://github.com/nlohmann/json/tree/v3.11.3), MIT. Header-only settings and message parsing.
+- [WebView2 SDK 1.0.2903.40](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.2903.40), BSD-3-Clause SDK license. SDK notices and loader accompany the build. The separately installed Microsoft Edge WebView2 Runtime is a Windows prerequisite.
+- [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw), LLVM runtime under Apache-2.0 with LLVM exceptions. The build packages the toolchain license. CMake and Ninja are build tools. Windows provides WASAPI, COM, PowerShell and the .NET Framework installer runtime.
+- [VB-Cable](https://vb-audio.com/Cable/) is external donationware subject to vendor licensing. HeSuVi profiles are loaded locally and remain subject to their individual licenses. Neither is redistributed.
 
 ## Reference setup (maintainer)
 
@@ -63,6 +79,5 @@ Measure the loudness difference between the effect on and off and compensate wit
 ## Open questions
 
 - Single-user tool or public release (affects profile licensing and the installer)?
-- Which FFT, WAV and resampler libraries (licence check required)?
-- Windows build: MSVC on the maintainer's PC or CI.
+- Long-session drift correction and a Windows CI build.
 - Cross-review process details: see `REVIEW.md`.

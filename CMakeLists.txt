@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(virtual71 VERSION 0.0.0 LANGUAGES CXX)
+project(virtual71 VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -25,4 +25,7 @@ if(BUILD_TESTING)
   add_subdirectory(tests)
 endif()
 
-# The Windows layer (WASAPI, tray UI, installer) is added in stage 1.
+option(V71_APP "Build the Windows desktop application" ${WIN32})
+if(WIN32 AND V71_APP)
+  add_subdirectory(win)
+endif()

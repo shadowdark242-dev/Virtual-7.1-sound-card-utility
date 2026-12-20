@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Virtual 7.1 • Interface preview</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--blue:#52b6ff;--line:#10161c;--dim:#a2b3c5;--surface:#242e38}
+body{margin:0;background:#10151b;color:#e3ebf4;font:14px "Segoe UI",sans-serif;display:grid;place-items:center;min-height:100vh}
+main{width:min(1150px,100%);background:#151c23;border:1px solid #394653;box-shadow:0 18px 70px #0006}
+header,nav,.row,footer,h2,label,button,.route,.tools{display:flex;align-items:center;gap:10px}
+header{height:62px;padding:0 18px;background:linear-gradient(#253c57,#192b42);border-bottom:1px solid #080e15}
+strong{font-size:20px;letter-spacing:-.6px;display:flex;align-items:center;gap:8px;margin-right:26px}
+strong span{color:var(--blue);margin-left:-3px}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+strong svg{width:31px;height:31px;color:var(--blue);stroke-width:2.4}
+nav{height:100%;gap:0}
+button,select{font:inherit;color:inherit;border:1px solid #111a24;box-shadow:inset 0 1px #ffffff14;border-radius:4px;background:linear-gradient(#384653,#2a3541);padding:0 11px;height:33px;cursor:pointer;justify-content:center}
+button:hover,select:hover{filter:brightness(1.22)}
+button:active{transform:translateY(1px)}
+button.active,.primary{background:linear-gradient(#2287e7,#1164b8);color:white;border-color:#0b4d91;box-shadow:inset 0 1px #ffffff36}
+nav button{height:100%;background:none;border:0;box-shadow:none;border-radius:0;padding:0 19px;color:#c1d1e0;font-weight:600}
+nav button.active{background:#12223588;box-shadow:inset 0 -3px #3bafff}
+nav button.active svg{color:var(--blue)}
+.push{margin-left:auto}
+small,.caption,footer{font-size:12px;color:var(--dim)}
+.caption{text-transform:uppercase;font-weight:600;letter-spacing:1.2px;font-size:11px}
+.route{background:linear-gradient(#364453,#2b3743);padding:12px 18px;gap:15px;border-top:1px solid #ffffff12}
+.route label{flex:1;min-width:0}
+select{background:#1c2732;box-shadow:inset 0 1px 3px #0005;min-width:0;text-overflow:ellipsis}
+.route select{flex:1;width:100%}
+.route label:last-child{flex:.58}
+section{padding:10px;display:grid;gap:10px;grid-template-columns:39fr 61fr}
+[hidden]{display:none!important}
+article{min-width:0;border-radius:4px;overflow:hidden;background:var(--surface);border:1px solid #090f14;box-shadow:0 1px #ffffff12}
+h2{height:44px;padding:0 14px;background:linear-gradient(#33404d,#2b3540);box-shadow:inset 0 1px #ffffff14;margin:0;font-size:14px;font-weight:600;border-bottom:1px solid var(--line)}
+h2 svg{color:var(--dim)}
+h2 button{font-size:12px;height:26px;font-weight:400}
+.tools{padding:0 14px;height:56px;gap:9px}
+.tools select{flex:1}
+.square{width:33px;padding:0}
+.switch{background:#131b23;padding:3px;border:1px solid #10171d;border-radius:14px;width:33px;height:19px;justify-content:start;flex:none;box-shadow:inset 0 1px 3px #0006}
+.switch:before{content:"";height:13px;width:13px;border-radius:50%;background:#acbbc8}
+.switch.active{background:#1684e8;border-color:#1777cb;justify-content:end}
+.switch.active:before{background:white}
+.field{height:342px;position:relative;background:radial-gradient(circle,#21374a,#151e27 70%);border-block:1px solid #10151b;overflow:hidden}
+.radar{position:relative;margin:auto;width:340px;height:340px;max-width:100%}
+#grid{width:100%;height:100%;stroke:#456076;stroke-width:1}
+.speaker{position:absolute;transform:translate(-50%,-50%);border:1px solid var(--c);background:#202f3d;box-shadow:0 2px 6px #070f18aa;color:var(--c);font-size:12px;font-weight:700;width:50px;padding:0;gap:4px;height:30px;touch-action:none;cursor:grab}
+.speaker svg{width:15px}
+.speaker.lit{background:var(--c);color:#111b26;box-shadow:0 0 22px var(--c)}
+.speaker:active{transform:translate(-50%,-50%);cursor:grabbing}
+#listener{position:absolute;width:48px;height:48px;top:50%;left:50%;transform:translate(-50%,-50%);color:#e0ebf6}
+#hint{position:absolute;bottom:8px;text-align:center;width:100%;font-size:12px;color:#a8bfd3;pointer-events:none}
+#bank{display:flex;height:398px;background:#1a222b}
+.strip{flex:1;display:flex;align-items:center;flex-direction:column;border-right:1px solid #111921;box-shadow:inset 1px 0 #ffffff08;background:linear-gradient(#283541,#202933);border-top:3px solid var(--c);gap:10px;padding:12px 0;min-width:0}
+.strip:last-child{flex:1.28;margin-left:5px;background:linear-gradient(#2b465f,#223548)}
+.strip b{color:var(--c);font-size:13px}
+.strip.focused{background:#395670}
+.strip .row{gap:3px}
+.strip button{height:23px;width:22px;font-size:11px;padding:0;font-weight:600;color:#b8c7d5}
+.mute.active{background:#d95a54;color:white}
+.solo.active{background:#ffbe4e;color:#292315}
+.track{display:flex;align-items:stretch;justify-content:center;position:relative;gap:6px;flex:1;padding:5px 0}
+.track:before{content:"";background:repeating-linear-gradient(#657586 0 1px,transparent 1px 5%);width:6px;margin:8px -5px 8px 0}
+input[type=range]{appearance:none;background:#111820;border:1px solid #0b1117;border-radius:4px;height:7px;margin:0;width:100%;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:13px;height:18px;border-radius:2px;border:1px solid #0f161d;background:linear-gradient(90deg,#8296aa,#f5f9ff 48%,#506477 50%,#cad7e6 54%,#8696a8);box-shadow:0 2px 4px #0008}
+.track input,.band input{writing-mode:vertical-lr;direction:rtl;width:7px;height:100%;margin:0 7px}
+.track input::-webkit-slider-thumb,.band input::-webkit-slider-thumb{height:33px;width:23px;background:linear-gradient(#8192a6,#e4edf6 12%,#a7b8cb 45%,#21364a 46% 53%,#c5d3e2 54%,#8496a8 89%,#56687a);box-shadow:0 3px 5px #000a}
+.meter{width:8px;background:#101820;border:1px solid #111922;position:relative;overflow:hidden}
+.meter i{position:absolute;inset:0;background:repeating-linear-gradient(transparent 0 4px,#10182077 4px 5px),linear-gradient(#f87466 3%,#ffd964 6% 13%,#61d8ff 16%,#238ce1 60%,#185286);clip-path:inset(var(--cut,100%) 0 0);transition:clip-path .17s linear}
+.meter+.meter{margin-left:-4px}
+output{color:#9dd5ff;background:#17212b;border:1px solid #111822;border-radius:3px;min-width:44px;text-align:center;padding:4px;font:12px Consolas,monospace}
+.bottom{border-top:1px solid #111922;justify-content:space-between;font-size:13px;background:#2a3541}
+footer{padding:0 16px;height:34px;background:#1b2a3a;gap:18px;border-top:1px solid #344557}
+#status{color:#76d7bb}
+#eq{grid-template-columns:1fr 270px}
+.curve{display:block;width:100%;height:180px;background:#151f29}
+.bands{display:flex;height:216px;padding:15px 0}
+.band{flex:1;flex-direction:column;border-right:1px solid #151e28;min-width:0}
+.band input{flex:1;min-height:0}
+.band input::-webkit-slider-thumb{height:18px;width:19px}
+.stack{display:grid;gap:10px;grid-auto-rows:1fr}
+.control{padding:16px;display:grid;gap:17px}
+.control label{justify-content:space-between}
+.control select{max-width:65%}
+#mic{grid-template-columns:minmax(0,1fr) 300px;min-height:578px}
+#micInput .control{grid-template-columns:1fr 1fr;align-items:center;gap:12px}
+#micInput .control input{grid-column:2}
+#micLeft{display:grid;grid-template-rows:auto 1fr;gap:10px;min-width:0}
+#mic #micEq{display:block}
+#micEq .curve{height:100px}
+#micEq .bands{height:163px}
+#micFx .control{gap:11px}
+#micEq .bottom{height:36px}
+dialog{padding:0;border:1px solid #53677b;border-radius:6px;width:min(460px,94%);background:#222e39;color:inherit;box-shadow:0 20px 64px #0009}
+dialog::backdrop{background:#050b14a8}
+dialog .control{gap:20px}
+dialog input{width:100%;background:#141e28;border:1px solid #495c6e;padding:9px;color:#d9eaff;border-radius:4px}
+dialog pre{margin:0;padding:12px;color:#93d3ff;background:#141e28;white-space:pre-wrap;max-height:112px;overflow:auto}
+dialog .bottom{height:46px}
+#mic article{display:flex;flex-direction:column}
+#mic .control{flex:1;align-content:space-evenly}
+.dim{opacity:.42;pointer-events:none}
+@media(max-width:960px){
+header{gap:5px;padding:0 10px}strong{margin-right:4px}nav button{padding:0 10px}.route{gap:8px;padding:10px}.tools{padding:0 8px;gap:6px}.bottom{font-size:12px}label{gap:5px}
+}
+@media(max-width:850px){
+section,#eq,#mic{grid-template-columns:1fr}
+header,.route{flex-wrap:wrap;height:auto;padding:10px}
+nav{order:3;width:100%;height:40px}nav button{flex:1}
+.route label{flex-basis:40%}.route label:last-child{flex-basis:100%}
+footer{height:auto;padding:10px;flex-wrap:wrap;gap:8px}
+}
+@media(max-width:550px){
+nav button{font-size:12px;padding:0 3px;gap:4px}header small,.route>svg{display:none}
+.route label{flex-basis:100%}.route span{width:62px}
+#bank,.bands{overflow:auto}.strip,.band{min-width:55px}.bottom{flex-wrap:wrap;height:auto;padding:10px}
+.radar{transform:scale(.87)}section{padding:4px}
+}
+.track{min-height:0}
+.curve{height:150px}
+.bands{height:192px}
+@media(max-width:550px){#micInput .control{grid-template-columns:1fr}#micInput .control input{grid-column:1}.bands{overflow:auto}strong{margin-right:auto}}
+</style>
+<main>
+<header>
+<strong><i data-icon="wave"></i>Virtual <span>7.1</span></strong>
+<nav>
+<button class="active" data-page="mix"><i data-icon="mix"></i>Surround</button>
+<button data-page="eq"><i data-icon="eq"></i>Equalizer</button>
+<button data-page="mic"><i data-icon="mic"></i>Microphone</button>
+</nav>
+<small class="push">UI preview</small>
+<button id="power" class="active"><i data-icon="power"></i><span>Engine on</span></button>
+<button id="settings" class="square" title="Settings" aria-label="Settings"><i data-icon="gear"></i></button>
+</header>
+<dialog id="preferences" aria-labelledby="settingsTitle">
+<h2 id="settingsTitle"><i data-icon="gear"></i>Settings<button class="push" id="closeSettings" aria-label="Close settings">✕</button></h2>
+<div class="control">
+<small>Preview only. Changes last until reload and do not affect Windows.</small>
+<label>Start with Windows<button class="switch" aria-label="Start with Windows"></button></label>
+<label>Diagnostic log<button id="logging" class="switch active" aria-label="Enable logging"></button></label>
+<details><summary style="cursor:pointer;color:#92ccff">View session log</summary><pre id="log">UI preview opened</pre></details>
+<div>
+<div class="row">VB-Cable<button id="installCable" class="primary push">Download &amp; install</button></div>
+<small id="installStatus" role="status">Preview only. No driver will be downloaded or installed.</small>
+</div>
+<label for="folder">Impulse response folder (HRIR)</label>
+<input id="folder" placeholder="Enter a folder path" value="C:\Program Files\EqualizerAPO\config\HeSuVi\hrir">
+</div>
+<div class="tools bottom"><small>Virtual 7.1</small><span>Version 0.1.0</span></div>
+</dialog>
+<div class="route">
+<label><span class="caption">Input</span><select id="source"><option>CABLE Output (VB-Audio)</option><option>Default recording device</option></select></label>
+<i data-icon="arrow"></i>
+<label><span class="caption">Output</span><select id="dest"><option>PreSonus Studio 24c</option><option>Headphones (Realtek Audio)</option><option>Default playback device</option></select></label>
+<label><span class="caption">Format</span><select id="format"><option>7.1</option><option>5.1</option><option>Stereo</option><option>Auto</option></select></label>
+</div>
+<section id="mix">
+<article>
+<h2><i data-icon="space"></i>Virtual surround<button class="switch active push" id="surround" aria-label="Virtual surround"></button></h2>
+<div class="tools"><span class="caption">HRIR</span><select id="profile" aria-label="HRIR profile"><option>sonic-.wav</option><option>sonic+.wav</option><option>Studio.wav</option><option>Room.wav</option></select><button id="star" class="square" title="Favorite profile">☆</button><div class="row" style="gap:2px"><button class="square active" id="a">A</button><button class="square" id="b">B</button></div></div>
+<div class="field"><div class="radar"><svg id="grid" viewBox="0 0 340 340"></svg><i data-icon="phones" id="listener"></i></div><div id="hint">Drag speakers to position</div></div>
+<div class="tools bottom"><button class="primary" id="test"><i data-icon="play"></i><span>Test 7.1</span></button><button id="resetPos">Reset positions</button></div>
+</article>
+<article>
+<h2><i data-icon="mix"></i>Channel mixer<small class="push">Gain · dB</small><button id="resetMix">Reset mixer</button></h2>
+<div id="bank"></div>
+<div class="tools bottom"><label><button class="switch" id="upmix" aria-label="Upmix"></button>Upmix</label><label><button class="switch active" aria-label="Match loudness"></button>Match loudness</label><label><button class="switch active" aria-label="Limiter"></button>Limiter</label></div>
+</article>
+</section>
+<section hidden id="eq">
+<article><h2><i data-icon="eq"></i>Graphic equalizer<button class="switch active push" aria-label="Equalizer"></button></h2>
+<div class="tools"><span class="caption">Preset</span><select class="preset" aria-label="EQ preset"><option>Studio</option><option>Flat</option><option>Gaming</option><option>Music</option><option>Movie</option><option>Voice</option><option>Custom</option></select><button class="flat">Reset EQ</button></div>
+<svg class="curve" preserveAspectRatio="none" viewBox="0 0 800 180"></svg><div class="bands"></div>
+<div class="tools bottom"><span>Frequency · Hz</span><small>±12 dB</small></div></article>
+<div class="stack" id="effects"></div></section>
+<section hidden id="mic"><div id="micLeft"><div id="micInput"></div></div><div id="micFx" class="stack"></div></section>
+<footer><span id="status"></span><span id="channels"></span><span>48 kHz · 24 bit</span><span class="push">Latency — ms</span><span>CPU — %</span><span>Simulated meters · No audio</span></footer>
+</main>
+<script>
+const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
+const icons={
+ gear:'M10 2h4l.6 2.6 2 .9 2.4-1.2 2.7 3-1.4 2.3.7 2 2 1v3l-2.8.4-1.3 2 .5 2.3-3.3 1.8-1.9-2-2.5.2-1.4 2.1-3.6-1.2.1-2.7-1.7-1.6-2.6.2-1.1-3.6 2.1-1.6.3-2.2L2.4 7.5l2.5-3 2.6 1 2-1zM16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+ wave:'M2 10v4m4-8v12m4-16v20m4-16v12m4-10v8m4-6v4',
+ mix:'M5 3v6m0 5v7M12 3v11m0 5v2M19 3v2m0 5v11M2 9h6v5H2zM9 14h6v5H9zM16 5h6v5h-6z',
+ eq:'M2 12h20M2 18Q7 18 10 9T17 7L22 17',
+ mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 11v1a7 7 0 0 0 14 0v-1M12 19v3M8 22h8',
+ power:'M12 2v10M6 5a9 9 0 1 0 12 0',
+ arrow:'M3 12h18l-6-6m6 6-6 6',
+ space:'M12 3a9 9 0 1 0 9 9M12 7a5 5 0 1 0 5 5M12 12l9-9',
+ phones:'M3 15v-3a9 9 0 0 1 18 0v3M3 14q0-2 2-2h2v9H5q-2 0-2-2zM21 14q0-2-2-2h-2v9h2q2 0 2-2z',
+ play:'M6 3l14 9-14 9z',
+ speaker:'M3 9h4l5-4v14l-5-4H3zM16 9q3 3 0 6m3-9q6 6 0 12'
+}
+const icon=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[k]+'"/></svg>'
+all('[data-icon]').forEach(el=>{el.outerHTML=icon(el.dataset.icon).replace('<svg','<svg id="'+(el.id||'icon-'+el.dataset.icon+'-'+all('[data-icon]').length)+'"')})
+const on=el=>el.classList.contains('active')
+function set(el,v){el.classList.toggle('active',v);el.setAttribute('aria-pressed',v)}
+$('#settings').onclick=()=>$('#preferences').showModal()
+$('#closeSettings').onclick=()=>$('#preferences').close()
+function logEvent(message){
+ if(on($('#logging')))$('#log').textContent=($('#log').textContent+'\n'+new Date().toLocaleTimeString()+'  '+message).split('\n').slice(-100).join('\n')
+}
+$('#installCable').onclick=async function(){
+ this.disabled=true
+ for(const step of ['Downloading VB-Cable','Installing VB-Cable']){
+  $('#installStatus').textContent='Simulation · '+step+'…'
+  logEvent('Simulation · '+step)
+  await new Promise(resolve=>setTimeout(resolve,1000))
+ }
+ $('#installStatus').textContent='Preview complete. No system changes made.'
+ logEvent('VB-Cable preview complete')
+ this.disabled=false
+}
+$('#folder').onchange=()=>logEvent('Impulse folder edited')
+all('nav button').forEach(btn=>btn.onclick=()=>{
+ logEvent('Opened '+btn.textContent)
+ all('nav button').forEach(b=>set(b,b===btn))
+ all('section').forEach(s=>s.hidden=s.id!==btn.dataset.page)
+ stopTest()
+ status()
+})
+const names=['FL','FR','FC','LFE','SL','SR','RL','RR','Master']
+const colors=['#59baff','#59baff','#6ed9bc','#ffbb69','#b59bff','#b59bff','#f18eac','#f18eac','#8cd3ff']
+const angles=[-44,44,0,0,-90,90,-138,138]
+const grid=$('#grid')
+const point=(a,r)=>[170+r*Math.sin(a*Math.PI/180),170-r*Math.cos(a*Math.PI/180)]
+let lines=''
+for(let r of [42,84,126,144])lines+='<circle cx="170" cy="170" r="'+r+'" fill="none"/>'
+for(let a=0;a<360;a+=5){
+ const [x,y]=point(a,a%45?138:42),[u,v]=point(a,144)
+ lines+='<path opacity=".6" d="M'+x+' '+y+' L'+u+' '+v+'"/>'
+}
+grid.innerHTML=lines+'<g id="rays"></g>'
+const pos=[]
+function move(i,x,y){
+ pos[i]=[x,y]
+ const b=all('.speaker')[i]
+ b.style.left=x/3.4+'%';b.style.top=y/3.4+'%'
+ $('#rays').innerHTML=pos.map(([u,v],j)=>j===3?'':'<path stroke="'+colors[j]+'" opacity=".45" stroke-dasharray="3 4" d="M170 170L'+u+' '+v+'"/>').join('')
+}
+angles.forEach((angle,i)=>{
+ const b=document.createElement('button')
+ b.className='speaker';b.style.setProperty('--c',colors[i]);b.innerHTML=icon('speaker')+names[i]
+ b.title=i===3?'Low frequency effects':'Drag to reposition or use arrow keys'
+ $('.radar').append(b)
+ move(i,...(i===3?[170,255]:point(angle,128)))
+ if(i===3)return
+ function place(x,y){
+  const a=Math.atan2(x-170,170-y)*180/Math.PI
+  move(i,...point(a,Math.min(135,Math.max(70,Math.hypot(x-170,y-170)))))
+  $('#hint').textContent=names[i]+'   '+Math.round(a)+'°'
+ }
+ b.onpointerdown=e=>b.setPointerCapture(e.pointerId)
+ b.onpointermove=e=>{
+  if(!b.hasPointerCapture(e.pointerId))return
+  const r=grid.getBoundingClientRect()
+  place((e.clientX-r.left)*340/r.width,(e.clientY-r.top)*340/r.height)
+ }
+ b.onkeydown=e=>{
+  if(!e.key.startsWith('Arrow'))return
+  e.preventDefault()
+  place(pos[i][0]+4*((e.key==='ArrowRight')-(e.key==='ArrowLeft')),pos[i][1]+4*((e.key==='ArrowDown')-(e.key==='ArrowUp')))
+ }
+})
+$('#resetPos').onclick=()=>{angles.forEach((a,i)=>{if(i!==3)move(i,...point(a,128))});$('#hint').textContent='Drag speakers to position'}
+let timer,testing=-1
+function showChannel(i){
+ testing=i
+ all('.speaker').forEach((b,j)=>b.classList.toggle('lit',j===i))
+ all('.strip').forEach((b,j)=>b.classList.toggle('focused',j===i))
+ $('#hint').textContent=i<0?'Drag speakers to position':'Visual test  ·  '+names[i]
+ $('#test span').textContent=i<0?'Test 7.1':'Stop test'
+}
+function stopTest(){clearInterval(timer);showChannel(-1)}
+$('#test').onclick=()=>{
+ if(testing>=0)return stopTest()
+ showChannel(0)
+ timer=setInterval(()=>testing===7?stopTest():showChannel(testing+1),850)
+}
+let slot=0
+const slots=[0,1],favorites=new Set(),profile=$('#profile')
+function favorite(){
+ const saved=favorites.has(profile.value)
+ $('#star').textContent=saved?'★':'☆';set($('#star'),saved)
+}
+$('#star').onclick=()=>{favorites.has(profile.value)?favorites.delete(profile.value):favorites.add(profile.value);favorite()}
+profile.onchange=()=>{slots[slot]=profile.selectedIndex;favorite()}
+;[$('#a'),$('#b')].forEach((btn,i)=>btn.onclick=()=>{
+ slot=i;set($('#a'),!i);set($('#b'),!!i);profile.selectedIndex=slots[i];favorite()
+})
+const bar='<div class="meter"><i></i></div>'
+$('#bank').innerHTML=names.map((n,i)=>`<div class="strip" style="--c:${colors[i]}"><b>${n}</b>
+<div class="row"><button class="mute" title="Mute ${n}">M</button>${i<8?'<button class="solo" title="Solo '+n+'">S</button>':''}</div>
+<div class="track"><input type="range" aria-label="${n} gain" min="-36" max="12" step=".5" value="0">${bar.repeat(i===8?2:1)}</div><output>0.0</output></div>`).join('')
+const strips=all('.strip')
+all('.track input').forEach((r,i)=>{
+ r.oninput=()=>strips[i].querySelector('output').textContent=(+r.value).toFixed(1)
+ r.ondblclick=()=>{r.value=0;r.oninput()}
+})
+$('#resetMix').onclick=()=>{all('.track input').forEach(r=>r.ondblclick());all('.strip button').forEach(b=>set(b,false))}
+const power=$('#power')
+function status(){
+ const enabled=on(power)
+ $('#status').textContent=enabled?'●  WASAPI shared · Preview':'○  Engine off'
+ const micVisible=!$('#mic').hidden
+ $('.route').hidden=micVisible
+ $('#channels').textContent=micVisible?'Mic · '+all('#micInput .control select')[1].value:$('#format').value+' → Stereo'
+ $('#power span').textContent=enabled?'Engine on':'Engine off'
+ $('.field').style.opacity=on($('#surround'))?1:.45
+}
+$('#format').onchange=status
+power.onclick=()=>{set(power,!on(power));status()}
+status()
+const previewTimer=setInterval(()=>{
+ const solo=$('.solo.active')
+ let peak=0
+ strips.forEach((s,i)=>{
+  const unavailable=($('#format').value==='Stereo'&&i>1||$('#format').value==='5.1'&&i>5)&&!on($('#upmix'))
+  const silent=i<8&&(testing>=0?testing!==i:unavailable||solo&&!s.querySelector('.solo.active'))
+  const gain=+s.querySelector('input').value
+  const level=!on(power)||s.querySelector('.mute.active')||silent?0:Math.min(100,Math.max(0,(i===8?peak:[67,65,58,36,49,51,41,43][i]+Math.random()*19-8)+gain*2))
+  peak=Math.max(peak,level)
+  s.querySelectorAll('.meter i').forEach((m,j)=>m.style.setProperty('--cut',Math.min(100,100-level+j*3)+'%'))
+ })
+},180)
+const presets=[[3,4,2,0,-1,0,2,3,2,1],Array(10).fill(0),[-2,-1,0,1,2,4,5,3,1,0],[3,2,1,0,-1,-1,0,1,2,3],[6,5,3,1,0,2,3,2,0,0],[-5,-4,-2,0,2,4,4,2,0,-2]]
+function createEqualizer(panel,profiles){
+ const find=selector=>panel.querySelector(selector)
+ find('.bands').innerHTML=['31','63','125','250','500','1k','2k','4k','8k','16k'].map(f=>`<label class="band"><input type="range" min="-12" max="12" step=".5" aria-label="${f} Hz"><output></output>${f}</label>`).join('')
+const bands=[...panel.querySelectorAll('.band input')]
+function draw(){
+ let html='',path=''
+ bands.forEach((b,i)=>{
+  const x=40+i*80,y=90-b.value*6
+  b.nextElementSibling.textContent=(+b.value).toFixed(1)
+  html+=`<path stroke="#2a3846" d="M${x} 0V180"/><circle cx="${x}" cy="${y}" r="5" fill="hsl(${190+i*13} 88% 70%)"/>`
+  path+=i?` C${x-40} ${90-bands[i-1].value*6} ${x-40} ${y} ${x} ${y}`:`M${x} ${y}`
+ })
+ find('.curve').innerHTML='<path stroke="#384654" d="M0 18H800M0 90H800M0 162H800"/>'+html+'<path stroke="#83ceff" stroke-width="2" d="'+path+'"/>'
+}
+const preset=find('.preset')
+bands.forEach(b=>b.oninput=()=>{preset.value='Custom';draw()})
+preset.onchange=()=>{if(preset.selectedIndex<profiles.length)bands.forEach((b,i)=>b.value=profiles[preset.selectedIndex][i]);draw()}
+find('.flat').onclick=()=>{preset.value='Flat';preset.onchange()}
+preset.onchange()
+panel.redraw=draw
+}
+const playbackEq=$('#eq article')
+const micEq=playbackEq.cloneNode(true)
+micEq.id='micEq'
+micEq.querySelector('h2').childNodes[1].textContent='Microphone equalizer'
+micEq.querySelector('button').setAttribute('aria-label','Microphone EQ')
+micEq.querySelector('select').setAttribute('aria-label','Microphone preset')
+micEq.querySelector('select').innerHTML=['Flat','Speech','Warm','Bright','Custom'].map(name=>'<option>'+name+'</option>').join('')
+micEq.querySelector('svg').removeAttribute('id')
+$('#micLeft').append(micEq)
+createEqualizer(playbackEq,presets)
+createEqualizer(micEq,[presets[1],presets[5],[-4,-2,2,3,1,0,0,1,0,-1],[-6,-3,-1,0,0,1,3,4,2,1]])
+function modulePanel(target,title,enabled,fields){
+ const inputs=fields.map(([name,val,min=0,max=100,unit='%'])=>Array.isArray(val)?
+ `<label>${name}<select>${val.map(v=>'<option>'+v+'</option>').join('')}</select></label>`:
+ `<label>${name}<output>${val}${unit}</output></label><input type="range" aria-label="${name}" min="${min}" max="${max}" value="${val}" data-unit="${unit}">`).join('')
+ $(target).insertAdjacentHTML('beforeend',`<article><h2>${title}<button aria-label="${title}" class="switch push ${enabled?'active':''}"></button></h2><div class="control">${inputs}</div></article>`)
+}
+modulePanel('#effects','Bass boost',false,[['Amount',25]])
+modulePanel('#effects','Voice clarity',false,[['Presence',30]])
+modulePanel('#effects','Compressor',true,[['Threshold',-18,-60,0,' dB']])
+modulePanel('#micInput','Microphone input',true,[['Device',['Studio 24c','Default microphone']],['Routing',['Mono → Both','Stereo','Left','Right']],['Gain',0,-24,24,' dB']])
+$('#mic').onchange=status
+modulePanel('#micFx','Noise suppression',true,[['Background',40],['Transient noise',20]])
+modulePanel('#micFx','Noise gate',false,[['Threshold',-45,-80,0,' dB'],['Release',120,10,500,' ms']])
+modulePanel('#micFx','Compressor',true,[['Threshold',-16,-60,0,' dB'],['Ratio',3,1,12,':1']])
+all('.control input').forEach(r=>r.oninput=()=>r.previousElementSibling.querySelector('output').textContent=r.value+r.dataset.unit)
+all('.switch,.strip button').forEach(b=>{
+ function sync(){
+  set(b,on(b))
+  if(b.closest('#effects,#mic,#eq'))[...b.closest('article').children].slice(1).forEach(el=>{el.classList.toggle('dim',!on(b));el.inert=!on(b)})
+  status()
+ }
+ b.onclick=()=>{set(b,!on(b));sync();if(b.closest("dialog"))logEvent(b.getAttribute("aria-label")+" "+(on(b)?"on":"off"))}
+ sync()
+})
+</script>
+</html>
