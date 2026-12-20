@@ -174,4 +174,36 @@ int main(int argc, char **argv) {
   for (int i = 0; i < 900; ++i)
     matcher.process(input, out);
   check(std::abs(out.back()[0] - .05f) < .001f);
+  for (int channel = 0; channel < 8; ++channel) {
+    for (int format : {2, 6, 8}) {
+      Processor layout(studio());
+      Controls settings;
+      settings.format = format;
+      settings.match = false;
+      layout.set(settings);
+      input = {};
+      for (auto &frame : input)
+        frame[channel] = .1f;
+      for (int i = 0; i < 16; ++i)
+        layout.process(input, out);
+      const auto levels = layout.levels();
+      check(levels[0] + levels[1] + levels[2] + levels[3] + levels[4] +
+                levels[5] + levels[6] + levels[7] >
+            .04f);
+      if (format == 2) {
+        for (int c = 2; c < 8; ++c)
+          near(levels[c], 0);
+        near(out.back()[0], levels[0]);
+        near(out.back()[1], levels[1]);
+      }
+      if (format == 6) {
+        near(levels[4], 0);
+        near(levels[5], 0);
+        if (channel == 4 || channel == 5)
+          near(levels[channel + 2], .070710678f);
+      }
+      if (format == 8 && channel != 3)
+        near(levels[channel], .1f);
+    }
+  }
 }

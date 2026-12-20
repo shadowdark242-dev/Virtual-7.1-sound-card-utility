@@ -1,6 +1,6 @@
 # Plan
 
-Status: Windows 0.1.1 preview. Stages 1–5 and 7 have initial implementations. Stage 6 is pending. Last updated 2026-12-20.
+Status: Windows 0.1.2 preview. Stages 1–5 and 7 have initial implementations. Stage 6 is pending. Last updated 2026-12-20.
 
 ## Implementation notes
 
@@ -14,6 +14,7 @@ Status: Windows 0.1.1 preview. Stages 1–5 and 7 have initial implementations. 
 ## Dependency record
 
 - [nlohmann/json 3.11.3](https://github.com/nlohmann/json/tree/v3.11.3), MIT. Header-only settings and message parsing.
+- [stb_vorbis 1.25](https://github.com/nothings/stb/blob/033efa1bcb750136ac98e997d53833b758e0089b/stb_vorbis.c), MIT option. Decodes the local HeSuVi test recording as a fallback to the Windows SAPI speech test. The installer includes the decoder license and no recordings.
 - [WebView2 SDK 1.0.2903.40](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.2903.40), BSD-3-Clause SDK license. SDK notices and loader accompany the build. The separately installed Microsoft Edge WebView2 Runtime is a Windows prerequisite.
 - [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw), LLVM runtime under Apache-2.0 with LLVM exceptions. The build packages the toolchain license. CMake and Ninja are build tools. Windows provides WASAPI, COM, PowerShell and the .NET Framework installer runtime.
 - [VB-Cable](https://vb-audio.com/Cable/) is external donationware subject to vendor licensing. HeSuVi profiles are loaded locally and remain subject to their individual licenses. Neither is redistributed.

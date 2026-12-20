@@ -32,6 +32,7 @@ class Convolver {
 
 public:
   explicit Convolver(const Filters &);
+  void reset() noexcept;
   void run(const Frame *, Stereo *) noexcept;
 };
 struct Biquad {
@@ -52,11 +53,13 @@ class Processor {
   float releaseFactor = 0, gateLevel = 0, compLevel = 1;
   unsigned tone = 0;
   int multiHold = 0;
+  Frame channelPeaks{};
 
 public:
   Processor(const Filters &, bool microphone = false);
   void set(const Controls &) noexcept;
   void process(std::span<const Frame, block>,
                std::span<Stereo, block>) noexcept;
+  const Frame &levels() const noexcept { return channelPeaks; }
 };
 } // namespace v71

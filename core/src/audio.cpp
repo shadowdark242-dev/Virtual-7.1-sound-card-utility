@@ -72,6 +72,13 @@ void Convolver::run(const Frame *in, Stereo *out) noexcept {
   }
   cursor = (cursor + 1) % count;
 }
+void Convolver::reset() noexcept {
+  for (auto &channel : history)
+    for (auto &partition : channel)
+      partition.fill({});
+  tail.fill({});
+  cursor = 0;
+}
 void Biquad::tune(float hz, float db) noexcept {
   float amp = std::pow(10.f, db / 40), w = 2 * pi * hz / rate;
   float alpha = std::sin(w) / 2.8f, norm = 1 / (1 + alpha / amp);
@@ -98,6 +105,12 @@ Processor::Processor(const Filters &f, bool microphone)
   set({});
 }
 void Processor::set(const Controls &p) noexcept {
+  if (p.format != params.format || p.surround != params.surround ||
+      p.upmix != params.upmix) {
+    conv.reset();
+    refPower = wetPower = 0;
+    correction = 1;
+  }
   if (p.test != params.test)
     tone = 0;
   params = p;
@@ -115,14 +128,16 @@ void Processor::set(const Controls &p) noexcept {
 void Processor::process(std::span<const Frame, block> in,
                         std::span<Stereo, block> out) noexcept {
   const auto &p = params;
-  if (!mic && p.upmix && p.format == 8) {
+  channelPeaks = {};
+  if (!mic && p.upmix && (p.format == 8 || p.format == 6)) {
     multiHold = std::max(0, multiHold - block);
     for (const auto &frame : in)
       for (int k = 2; k < 8; ++k)
         if (std::abs(frame[k]) > .0001f)
           multiHold = rate;
   }
-  bool stereo = p.format == 2 || (p.upmix && p.format == 8 && multiHold == 0);
+  bool stereo = p.format == 2 ||
+                (p.upmix && (p.format == 8 || p.format == 6) && multiHold == 0);
   for (int i = 0; i < block; ++i) {
     Frame s = in[i];
     if (mic) {
@@ -137,28 +152,37 @@ void Processor::process(std::span<const Frame, block> in,
       if (tone < rate * 3 / 4) {
         float ramp =
             std::min({1.f, tone / 480.f, (rate * 3 / 4 - tone) / 480.f});
-        s[p.test] = .06f * ramp *
+        s[p.test] = .35f * ramp *
                     std::sin(2 * pi * (p.test == 3 ? 70 : 440) * tone / rate);
         ++tone;
       }
-    } else {
-      if (p.format == 2)
-        std::fill(s.begin() + 2, s.end(), 0);
-      if (p.format == 6)
-        s[4] = s[5] = 0;
-      if (p.upmix && stereo) {
+    }
+    s[3] = sub.step(s[3]);
+    // Fold channels into the selected speaker layout without losing content.
+    if (p.format == 2) {
+      for (int e = 0; e < 2; ++e)
+        s[e] += .70710678f * (s[2] + s[4 + e] + s[6 + e]) + .5f * s[3];
+      std::fill(s.begin() + 2, s.end(), 0);
+    } else if (p.format == 6) {
+      for (int e = 0; e < 2; ++e)
+        s[6 + e] += .70710678f * s[4 + e];
+      s[4] = s[5] = 0;
+    }
+    if (p.upmix && p.test < 0) {
+      if (stereo) {
         s[2] = (s[0] + s[1]) * .35f;
         s[6] = (s[0] - s[1]) * .45f;
         s[7] = -s[6];
       }
-      if (p.upmix && (stereo || p.format == 6)) {
+      if (stereo && p.format != 6) {
         s[4] = .6f * s[6];
         s[5] = .6f * s[7];
       }
     }
-    for (int c = 0; c < 8; ++c)
+    for (int c = 0; c < 8; ++c) {
+      channelPeaks[c] = std::max(channelPeaks[c], std::abs(s[c]));
       s[c] *= p.gain[c];
-    s[3] = sub.step(s[3]);
+    }
     for (int e = 0; e < 2; ++e)
       direct[i][e] = s[e] + .707f * (s[2] + s[4 + e] + s[6 + e]) + .5f * s[3];
     source[i] = {};
@@ -169,7 +193,7 @@ void Processor::process(std::span<const Frame, block> in,
       source[i][pan < 0 ? 0 : 1] += x * std::abs(pan);
     }
   }
-  bool spatial = !mic && p.surround;
+  bool spatial = !mic && p.surround && (p.format != 2 || p.upmix);
   if (spatial)
     conv.run(source.data(), out.data());
   else

@@ -18,6 +18,7 @@ struct Route {
   std::wstring input, output;
   std::filesystem::path profile;
   bool microphone = false;
+  std::filesystem::path testSample;
   bool operator==(const Route &) const = default;
 };
 class Engine {
@@ -36,6 +37,8 @@ public:
   std::atomic<const char *> phase{"idle"};
   std::atomic<int> channels{0}, drops{0}, latency{0}, cpu{0};
   std::atomic<int> gaps{0}, overruns{0};
+  std::atomic<int> testState{0}; // 0 idle, 1 playing, 2 finished, 3 unavailable
+  std::atomic<bool> sampleAvailable{false};
   std::array<std::atomic<float>, 10> peaks{};
   void update(Route, v71::Controls);
   void stop();

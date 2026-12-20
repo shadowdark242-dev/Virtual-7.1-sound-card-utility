@@ -3,7 +3,7 @@
 namespace v71 {
 
 const char* version() noexcept {
-  return "0.1.1";
+  return "0.1.2";
 }
 
 }  // namespace v71

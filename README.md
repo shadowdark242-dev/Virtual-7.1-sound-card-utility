@@ -2,7 +2,7 @@
 
 A free, open-source Windows utility that turns **any stereo headphone output into a virtual 7.1 sound card**: games and apps send 7.1 (or plain stereo) audio in, and the utility renders it to headphones with HRTF/HRIR convolution, an equalizer and level compensation.
 
-> **Windows x64 preview 0.1.1.** The native WASAPI pipeline and desktop UI are available for testing. Stage 6 listening and hardware acceptance are pending.
+> **Windows x64 preview 0.1.2.** The native WASAPI pipeline and desktop UI are available for testing. Stage 6 listening and hardware acceptance are pending.
 
 ## Run
 
@@ -16,7 +16,11 @@ Install with `Virtual71-Setup.exe` or unzip the entire portable package and run 
 
 Settings and diagnostic logs live in `%LOCALAPPDATA%\Virtual71`. Open **Settings → Open diagnostic logs** for the current and previous files. Diagnostic events include errors, stream changes and grouped dropout counts. No audio samples are recorded. Disable logging in Settings if desired.
 
-Channel meters show the selected input before gain, mute and convolution. Master shows the processed stereo output. When the standard CABLE Output is stereo, the app selects the eight-channel CABLE Input loopback instead, including for previously saved selections. Other stereo sources display a warning.
+Channel meters show the selected speaker layout before its channel faders, and Master shows the processed stereo output. Format 7.1 keeps the eight channels separate. 5.1 folds each rear channel into its respective side channel. Stereo folds all channels into left/right and uses direct stereo playback unless Upmix is enabled. Auto follows the capture device layout. The cable itself stays configured for eight channels.
+
+Test 7.1 speaks the name of each channel using the Windows speech voice, followed by a low-frequency tone for the subwoofer. The test respects the selected format, channel faders and Master. The local HeSuVi `test_surround.ogg` provides a fallback if speech synthesis is unavailable. If neither source is available, the app plays labeled tones.
+
+When the standard CABLE Output is stereo, the app selects the eight-channel CABLE Input loopback instead, including for previously saved selections. Other stereo sources display a warning.
 
 ## Build
 

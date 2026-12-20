@@ -1,4 +1,5 @@
 #include "engine.hpp"
+#include "test_sample.hpp"
 #include <algorithm>
 #include <audioclient.h>
 #include <avrt.h>
@@ -204,6 +205,8 @@ void Engine::stop() {
   phase = "idle";
   gaps = 0;
   overruns = 0;
+  testState = 0;
+  sampleAvailable = false;
   for (auto &p : peaks)
     p = 0;
 }
@@ -258,6 +261,10 @@ void Engine::stream(Route r, Controls p, std::stop_token stopToken) {
   phase = "prepare HRIR";
   int active = 2;
   processors[active] = prepare(r);
+  const auto testFrames =
+      r.microphone ? std::vector<Frame>{} : makeChannelTest(r.testSample);
+  sampleAvailable = !testFrames.empty();
+  size_t testCursor = 0;
   std::unique_ptr<Processor> fading;
   int fade = 0;
   Stream input, output, clock;
@@ -358,8 +365,24 @@ void Engine::stream(Route r, Controls p, std::stop_token stopToken) {
         filled = 0;
         if (middle.load() & 4) {
           reader = middle.exchange(reader) & 3;
+          if (slots[reader].test != p.test) {
+            testCursor = 0;
+            testState = 0;
+          }
           p = slots[reader];
           configure();
+        }
+        if (p.test == 8) {
+          if (testFrames.empty())
+            testState = 3;
+          else if (testCursor < testFrames.size())
+            testState = 1;
+          for (auto &frame : chunk) {
+            frame = testCursor < testFrames.size() ? testFrames[testCursor++]
+                                                   : Frame{};
+          }
+          if (!testFrames.empty() && testCursor == testFrames.size())
+            testState = 2;
         }
         QueryPerformanceCounter(&begin);
         if (!fade && (prepared.load() & 4)) {
@@ -385,10 +408,14 @@ void Engine::stream(Route r, Controls p, std::stop_token stopToken) {
                         freq.QuadPart / block);
         cpu = (cpu.load() * 9 + load) / 10;
         float maxima[10]{};
+        if (!r.microphone) {
+          const auto &levels = processors[active]->levels();
+          std::copy(levels.begin(), levels.end(), maxima);
+        }
         for (int k = 0; k < block; ++k) {
-          for (int c = 0; c < 8; ++c)
-            // Input meters precede gain, mute/solo and spatial processing.
-            maxima[c] = std::max(maxima[c], std::abs(chunk[k][c]));
+          if (r.microphone)
+            for (int c = 0; c < 2; ++c)
+              maxima[c] = std::max(maxima[c], std::abs(chunk[k][c]));
           for (int e = 0; e < 2; ++e)
             maxima[8 + e] = std::max(maxima[8 + e], std::abs(result[k][e]));
           fifo[write++ % size] = result[k];

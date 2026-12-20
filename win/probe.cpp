@@ -23,6 +23,36 @@ int main(int argc, char **argv) {
     }
   }
   int result = 0;
+  if (argc == 4 && std::string_view(argv[1]) == "--verify-test" &&
+      !route.input.empty() && !route.output.empty()) {
+    route.testSample = argv[2];
+    route.profile = argv[3];
+    desktop::Engine engine;
+    v71::Controls controls;
+    controls.gain[8] = 0;
+    controls.test = 8;
+    controls.format = 8;
+    engine.update(route, controls);
+    for (int i = 0; i < 100 && !engine.channels && !engine.error; ++i)
+      Sleep(50);
+    if (!engine.channels || !engine.sampleAvailable)
+      result = 2;
+    for (int format : {8, 6, 2}) {
+      if (result)
+        break;
+      controls.format = format;
+      engine.update(route, controls);
+      Sleep(3000);
+      std::wcout << L"Format " << format << L": test " << engine.testState
+                 << L", channels " << engine.channels << L", error " << std::hex
+                 << engine.error.load() << std::dec << L", dropout count "
+                 << engine.drops << L"\n";
+      if (engine.error || engine.testState != 1 || engine.peaks[8] ||
+          engine.peaks[9])
+        result = 3;
+    }
+    engine.stop();
+  }
   if (argc > 1 && std::string_view(argv[1]) == "--muted" &&
       !route.input.empty() && !route.output.empty()) {
     desktop::Engine e;

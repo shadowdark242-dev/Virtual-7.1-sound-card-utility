@@ -49,6 +49,29 @@ for(let c=0;c<8;c++){
  assert.ok(cuts[8]>30&&cuts[9]>20)
 }
 // A saved stereo cable endpoint is migrated while the requested output stays.
+for(const [format,count,disabled] of [['5.1',6,2],['Stereo',2,6],['7.1',8,0]]){
+ await p.selectOption('#format',format)
+ await p.waitForTimeout(65)
+ assert.equal(await p.evaluate(()=>outgoing.at(-1).play.format),count)
+ assert.equal(await p.locator('.strip input:disabled').count(),disabled)
+}
+await p.evaluate(()=>{
+ const stream={n:8,cpu:10,ms:15,drops:0,peaks:Array(10).fill(0),error:'',sampleAvailable:true,testState:0}
+ dispatchNative({data:{op:'stats',play:stream,mic:stream,error:''}})
+})
+await p.click('#test')
+await p.waitForTimeout(65)
+assert.equal(await p.evaluate(()=>outgoing.at(-1).play.test),8)
+await p.evaluate(()=>{
+ const stream={n:8,cpu:10,ms:15,drops:0,peaks:Array(10).fill(0),error:'',sampleAvailable:true,testState:1}
+ dispatchNative({data:{op:'stats',play:stream,mic:stream,error:''}})
+})
+await p.evaluate(()=>{
+ const stream={n:8,cpu:10,ms:15,drops:0,peaks:Array(10).fill(0),error:'',sampleAvailable:true,testState:2}
+ dispatchNative({data:{op:'stats',play:stream,mic:stream,error:''}})
+})
+await p.waitForTimeout(65)
+assert.equal(await p.evaluate(()=>outgoing.at(-1).play.test),-1)
 await p.evaluate(()=>{
  const state=getState();state.devices[0]='stereo';state.power=true
  dispatchNative({data:{op:'devices',state,inputs:[{name:'CABLE Output (VB-Audio Virtual Cable)',id:'stereo',channels:2}],outputs:[{name:'CABLE Input (VB-Audio Virtual Cable)',id:'cab',channels:8},{name:'Main Studio 24c',id:'out',channels:2}],folder:'hrir',profiles:['sonic-.wav']}})

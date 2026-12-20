@@ -54,10 +54,37 @@ $('#bank input[aria-label="Master gain"]').value=-12
 all('.track input').at(-1).oninput()
 $('footer span:nth-child(3)').textContent='DSP · 48 kHz'
 $('footer span:last-child').textContent='Idle'
-$('#test').title='Play quiet test tones through all channels'
+$('#test').title='Play the spoken surround test at the current master level'
 const order=[0,1,2,3,6,7,4,5]
-$('#mix h2 small').textContent='Input peaks · Gain dB'
-strips.forEach((s,i)=>s.title=i<8?'Cable input level before gain and mute':'Stereo output after processing')
+const channelNames=['Front left','Front right','Center','Subwoofer','Side left','Side right','Rear left','Rear right']
+$('#mix h2 small').textContent='Channel level · Gain dB'
+strips.forEach((s,i)=>s.title=i<8?channelNames[i]+' · level before fader':'Stereo output after processing')
+const testButton=$('#test')
+let sampleAvailable=false, voiceTest=false, voiceStarted=false, captureChannels=8, previousLayout=''
+function layout(){
+ const mode=$('#format').value
+ return mode==='Auto'?(captureChannels>0?captureChannels:8):mode==='Stereo'?2:mode==='5.1'?6:8
+}
+function channelEnabled(i){
+ const mode=layout()
+ return i===8||mode===8||mode===6&&i<6||mode<=2&&(on($('#upmix'))||i<2)
+}
+function refreshLayout(){
+ const key=layout()+':'+on($('#upmix'))
+ if(key===previousLayout)return
+ previousLayout=key
+ strips.forEach((strip,i)=>{
+  const enabled=channelEnabled(i)
+  strip.style.opacity=enabled?'1':'.38'
+  strip.querySelectorAll('button,input').forEach(control=>control.disabled=!enabled)
+  if(i<8){
+   all('.speaker')[i].style.opacity=enabled?'1':'.30'
+   if(!enabled)meter(i,0)
+  }
+ })
+}
+$('#format').addEventListener('change',refreshLayout)
+$('#upmix').addEventListener('click',refreshLayout)
 $('.route').insertAdjacentHTML('afterend','<div id="inputNotice" role="status" hidden style="padding:6px 18px;color:#ffcd85;background:#24313e;font-size:12px"></div>')
 let inputDevices=[],cableLoop='',systemOutput=''
 function checkSource(){
@@ -146,6 +173,7 @@ function populate(m){
  $('#installStatus').textContent=cable?'VB-Cable detected.':'Download the official package and confirm setup.'
  $('#advice').textContent=(cable?cable.name:'No CABLE Input')+' · Target 8 ch / 24 bit / 48 kHz. Disable existing surround processing on this path to avoid double processing.'
  status()
+ refreshLayout()
 }
 function fx(selector,index,off){
  const panel=$(selector)
@@ -155,7 +183,7 @@ function eqValues(panel){
  return [...panel.querySelectorAll('.band input')].map(b=>on(panel.querySelector('.switch'))?+b.value:0)
 }
 function config(){
- const solo=$('.solo.active')
+ const solo=strips.some((s,i)=>channelEnabled(i)&&s.querySelector('.solo.active'))
  const gains=[...order,8].map(i=>{
   const s=strips[i]
   if(s.querySelector('.mute.active')||(i<8&&solo&&!s.querySelector('.solo.active')))return 0
@@ -170,7 +198,7 @@ function config(){
  return {state,play:{enabled:active,src,dst,profile:profile.value,gains,pan,distance,
   eq:eqValues(playbackEq),surround:on($('#surround')),upmix:on($('#upmix')),
   match:on($('[aria-label="Match loudness"]')),limit:on($('[aria-label="Limiter"]')),
-  format:({'7.1':8,'5.1':6,Stereo:2,Auto:0})[$('#format').value],test:order[testing]??-1,
+  format:({'7.1':8,'5.1':6,Stereo:2,Auto:0})[$('#format').value],test:voiceTest?8:order[testing]??-1,
   bass:fx('#effects article:first-child',0,0)/100,clarity:fx('#effects article:nth-child(2)',0,0)/100,threshold:fx('#effects article:last-child',0,0)},
   mic:{enabled:active&&mic,src:input,dst:output,routing:micMode.selectedIndex,gain:10**(+$('#micInput input').value/20),
   eq:eqValues(micEq),suppression:fx('#micFx article:first-child',0,0)/100,transient:fx('#micFx article:first-child',1,0)/100,
@@ -192,7 +220,22 @@ function schedule(){
 for(const action of ['input','change','click','dblclick','pointerup','keydown'])document.addEventListener(action,schedule)
 document.addEventListener('pointermove',e=>{if(e.buttons&&e.target.closest('.speaker'))schedule()})
 const previewChannel=showChannel
-showChannel=i=>{previewChannel(i);schedule()}
+showChannel=i=>{
+ if(i<0)voiceTest=false
+ previewChannel(i)
+ if(i>=0)$('#hint').textContent='Test · '+channelNames[i]
+ schedule()
+}
+const toneTest=testButton.onclick
+testButton.onclick=()=>{
+ if(voiceTest||testing>=0){stopTest();return}
+ if(!sampleAvailable){toneTest();return}
+ voiceTest=true
+ voiceStarted=false
+ testButton.querySelector('span').textContent='Stop test'
+ $('#hint').textContent='Playing spoken 7.1 test…'
+ schedule()
+}
 function meter(i,peak){
  const m=all('.meter i')[i]
  m.style.setProperty('--cut',Math.min(100,Math.max(0,-20*Math.log10(peak||1e-6)*100/60))+'%')
@@ -213,13 +256,28 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
   $('#status').style.color=m.error||stream.error?'#ffa680':'#76d7bb'
   if(stream.error&&lastError!==stream.error)logEvent('Audio error '+stream.error)
   lastError=stream.error
-  if($('#mic').hidden)$('#channels').textContent=stream.n?stream.n+' ch → Stereo':'Playback'
+  captureChannels=m.play.n||captureChannels
+  refreshLayout()
+  if($('#mic').hidden)$('#channels').textContent=stream.n?stream.n+' in · '+(layout()===8?'7.1':layout()===6?'5.1':'Stereo')+(on($('#upmix'))&&layout()<=2?' upmix':'')+' → 2 out':'Playback'
   checkSource()
   $('footer span:nth-child(4)').textContent='Est. '+stream.ms+' ms'
   $('footer span:nth-child(5)').textContent='DSP '+(stream.cpu/10).toFixed(1)+'%'
   $('footer span:last-child').textContent=stream.drops+' discontinuities'
-  if(!$('#mix').hidden)[...order,8,9].forEach((n,i)=>meter(i,m.play.peaks[n]))
-  $('#test').disabled=!m.play.n
+  if(!$('#mix').hidden){
+   [...order,8,9].forEach((n,i)=>meter(i,channelEnabled(Math.min(i,8))?m.play.peaks[n]:0))
+   if(voiceTest){
+    const active=order.map((n,i)=>channelEnabled(i)&&m.play.peaks[n]>.025)
+    all('.speaker').forEach((speaker,i)=>speaker.classList.toggle('lit',active[i]))
+    const names=channelNames.filter((_,i)=>active[i])
+    $('#hint').textContent=names.length?'Test · '+names.join(' / '):'Playing spoken 7.1 test…'
+   }
+  }
+  sampleAvailable=!!m.play.sampleAvailable
+  if(m.play.testState===1)voiceStarted=true
+  if(voiceTest&&((voiceStarted&&m.play.testState===2)||m.play.testState===3||!m.play.n))stopTest()
+  testButton.disabled=!m.play.n
+  testButton.title=sampleAvailable?'Play the spoken 7.1 test':'Spoken test unavailable; play channel tones'
  }
 })
+refreshLayout()
 send('ready')

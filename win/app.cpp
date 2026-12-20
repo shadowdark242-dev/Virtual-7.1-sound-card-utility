@@ -217,7 +217,8 @@ void configure(Engine &engine, const Json &j, bool mic) {
   Route r{wide(j.at("src").get<std::string>()),
           wide(j.at("dst").get<std::string>()),
           {},
-          mic};
+          mic,
+          {}};
   if (!mic && r.output == L"@default")
     r.output = defaultOutput();
   if (r.input.empty() || r.output.empty() || r.input == L"loop:" + r.output) {
@@ -238,6 +239,7 @@ void configure(Engine &engine, const Json &j, bool mic) {
     c.routing = j.at("routing");
     c.ratio = j.at("ratio");
   } else {
+    r.testSample = folder.parent_path() / L"test_surround.ogg";
     auto name = j.at("profile").get<std::string>();
     if (!name.empty()) {
       if (!profiles.contains(name)) {
@@ -278,6 +280,8 @@ Json stats(Engine &engine) {
           {"ms", engine.latency.load()},
           {"drops", engine.drops.load()},
           {"peaks", peaks},
+          {"testState", engine.testState.load()},
+          {"sampleAvailable", engine.sampleAvailable.load()},
           {"error", error.str()}};
 }
 void install() {
@@ -640,7 +644,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command, int) {
   }
   diagnostics.open(home, !saved.is_object() || !saved.contains("logging") ||
                              saved["logging"] != false);
-  diagnostics.write("INFO Virtual 7.1 v0.1.1 started");
+  diagnostics.write("INFO Virtual 7.1 v0.1.2 started");
   if (damaged)
     diagnostics.write("WARN Invalid settings file; using defaults");
   folder = L"C:\\Program Files\\EqualizerAPO\\config\\HeSuVi\\hrir";

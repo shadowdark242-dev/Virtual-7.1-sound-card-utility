@@ -23,6 +23,8 @@ Run the same CMake commands on Linux with an installed C++20 compiler for portab
 
 The offline v71_render test tool accepts a raw 48 kHz interleaved float32 Windows 7.1 stream, a local HRIR WAV, and two raw stereo float32 output paths (direct and processed). Input order is FL FR FC LFE BL BR SL SR. Ensure the source has been decoded with the corresponding speaker mapping.
 
+Run `v71_sample_render.exe test_surround.ogg profile.wav output-prefix` to decode the local Vorbis file and render 7.1, 5.1 and stereo into separate raw float32 audio and per-block meter files. Append `--voice` to render the generated spoken test. The optional `v71_probe.exe --verify-test test_surround.ogg profile.wav` changes format during a muted hardware test.
+
 ## Diagnostics
 
 With Node.js, Playwright and Chrome installed, run `node tests/ui.cjs` to check route selection, migration from a saved stereo cable endpoint and individual input/output meter mappings.
