@@ -56,6 +56,32 @@ $('footer span:nth-child(3)').textContent='DSP · 48 kHz'
 $('footer span:last-child').textContent='Idle'
 $('#test').title='Play quiet test tones through all channels'
 const order=[0,1,2,3,6,7,4,5]
+$('#mix h2 small').textContent='Input peaks · Gain dB'
+strips.forEach((s,i)=>s.title=i<8?'Cable input level before gain and mute':'Stereo output after processing')
+$('.route').insertAdjacentHTML('afterend','<div id="inputNotice" role="status" hidden style="padding:6px 18px;color:#ffcd85;background:#24313e;font-size:12px"></div>')
+let inputDevices=[],cableLoop='',systemOutput=''
+function checkSource(){
+ const selected=inputDevices.find(x=>x.id===$('#source').value)
+ const notice=$('#inputNotice')
+ if($('#source').value==='loop:'+($('#dest').value==='@default'?systemOutput:$('#dest').value)){
+  notice.textContent='The selected output is also the input. Choose your headphones or speakers as output.'
+  notice.hidden=!$('#mic').hidden
+ }else if(selected&&selected.channels<8){
+  notice.textContent=selected.channels+' input channels detected. Choose CABLE Input · 7.1 input for eight-channel audio.'
+  notice.hidden=!$('#mic').hidden
+ }else notice.hidden=true
+}
+function correctCableSource(){
+ const selected=inputDevices.find(x=>x.id===$('#source').value)
+ if(selected&&selected.channels===2&&selected.name.includes('CABLE Output (VB-Audio Virtual Cable)')&&cableLoop){
+  $('#source').value=cableLoop
+  logEvent('Selected 8-channel CABLE Input instead of the stereo CABLE Output.')
+ }
+ checkSource()
+}
+$('#source').addEventListener('change',correctCableSource)
+$('#dest').addEventListener('change',checkSource)
+all('nav button').forEach(b=>b.addEventListener('click',checkSource))
 const configInputs=all('input[type=range],.preset,#format')
 const toggles=all('article .switch,.strip button,#logging')
 function getState(){
@@ -86,13 +112,20 @@ function populate(m){
  const [src,dst,input,output]=state.devices||[]
  const disconnected={id:'',name:'Select device…'}
  const outs=m.outputs
+ systemOutput=m.defaultOutput||''
  const cable=outs.find(x=>x.name.includes('CABLE Input'))
- const loop=outs.map(x=>({name:x.name+' · Loopback',id:'loop:'+x.id}))
+ cableLoop=cable?.channels===8?'loop:'+cable.id:''
+ const loop=outs.map(x=>({name:x.name+(x===cable&&cableLoop?' · 7.1 input':' · Loopback'),id:'loop:'+x.id,channels:x.channels}))
  const physical=outs.filter(x=>!x.name.includes('CABLE Input'))
  const sources=[disconnected,...loop,...m.inputs]
  options($('#source'),sources,src,src?0:sources.findIndex(x=>x.id==='loop:'+cable?.id))
- const destinations=[disconnected,...physical]
- options($('#dest'),destinations,dst,dst?0:destinations.findIndex(x=>x.name.includes('Studio 24c')&&x.name.includes('Main')))
+ inputDevices=sources
+ correctCableSource()
+ const corrected=src!==$('#source').value&&$('#source').value===cableLoop&&
+  m.inputs.some(x=>x.id===src&&x.channels===2&&x.name.includes('CABLE Output (VB-Audio Virtual Cable)'))
+ const current=outs.find(x=>x.id===systemOutput)
+ const destinations=[{id:'@default',name:'System output · '+(current?.name||'No playback device')},disconnected,...physical]
+ options($('#dest'),destinations,dst??'@default',dst?1:0)
  options(micSource,[disconnected,...m.inputs],input)
  options(micOut,[{id:'',name:'Route mic to…'},...outs],output)
  $('#folder').value=m.folder
@@ -104,7 +137,7 @@ function populate(m){
  slots[1]=Math.max(0,profiles.findIndex(x=>x.id===(state.profiles?.[1]??'')))
  if('state' in m){
   if(m.state)putState(state)
-  if(src!==$('#source').value||dst!==$('#dest').value)set(power,false)
+  if((src!==$('#source').value&&!corrected)||dst!==$('#dest').value)set(power,false)
   set(startSwitch,m.startup)
  }
  ;(state.slot?$('#b'):$('#a')).click()
@@ -181,6 +214,7 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
   if(stream.error&&lastError!==stream.error)logEvent('Audio error '+stream.error)
   lastError=stream.error
   if($('#mic').hidden)$('#channels').textContent=stream.n?stream.n+' ch → Stereo':'Playback'
+  checkSource()
   $('footer span:nth-child(4)').textContent='Est. '+stream.ms+' ms'
   $('footer span:nth-child(5)').textContent='DSP '+(stream.cpu/10).toFixed(1)+'%'
   $('footer span:last-child').textContent=stream.drops+' discontinuities'

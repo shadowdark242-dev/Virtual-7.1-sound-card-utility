@@ -2,7 +2,7 @@
 
 A free, open-source Windows utility that turns **any stereo headphone output into a virtual 7.1 sound card**: games and apps send 7.1 (or plain stereo) audio in, and the utility renders it to headphones with HRTF/HRIR convolution, an equalizer and level compensation.
 
-> **Windows x64 preview 0.1.0.** The native WASAPI pipeline and desktop UI are available for testing. Stage 6 listening and hardware acceptance are pending.
+> **Windows x64 preview 0.1.1.** The native WASAPI pipeline and desktop UI are available for testing. Stage 6 listening and hardware acceptance are pending.
 
 ## Run
 
@@ -10,11 +10,13 @@ Install with `Virtual71-Setup.exe` or unzip the entire portable package and run 
 
 1. In Settings, use **Download & install** if VB-Cable is missing. Confirm the vendor installer and restart Windows. Use **Refresh** to enumerate endpoints. **Set 7.1** targets only the standard CABLE Input endpoint after confirmation. If unavailable, choose 7.1 and 24-bit 48 kHz in Windows Sound.
 2. Send the game to CABLE Input. Before testing, disable any existing HeSuVi processing and forwarding on that route to avoid processing or hearing the same audio twice. The app does not change the default Windows device.
-3. Select **CABLE Input · Loopback** with 8 channels, then the physical headphone output. Start with low volume. Turn on the engine and use **Test 7.1**. Leave Format on Auto unless overriding the content layout. Disabling Virtual surround keeps stereo forwarding active. Turning off the engine stops the route.
+3. The app selects the eight-channel **CABLE Input** for input and **System output** for playback by default. System output displays the current Windows playback device and follows its changes. You can select a specific physical output instead, which is remembered. If Windows uses the same cable as its default output, choose your headphones or speakers explicitly to avoid routing back into the input. Start with low volume. Turn on the engine and use **Test 7.1**. Leave Format on Auto unless overriding the content layout. Disabling Virtual surround keeps stereo forwarding active. Turning off the engine stops the route.
 4. Search a local profile by name and press Enter. A and B remember independent choices. On first use the app selects sonic-.wav if found, otherwise the built-in synthetic profile. EQ starts flat and upmix is off. Ctrl+Alt+V toggles the engine and Ctrl+Alt+B changes slots. Minimize to tray, close to exit.
 5. Microphone starts disabled every session. Select its input and a **separate** output, then enable it with the engine on. For chat, use a second virtual cable and choose its recording end in the chat app. Physical output is monitoring only. Avoid speaker feedback. This utility does not register a new microphone driver.
 
 Settings and diagnostic logs live in `%LOCALAPPDATA%\Virtual71`. Open **Settings → Open diagnostic logs** for the current and previous files. Diagnostic events include errors, stream changes and grouped dropout counts. No audio samples are recorded. Disable logging in Settings if desired.
+
+Channel meters show the selected input before gain, mute and convolution. Master shows the processed stereo output. When the standard CABLE Output is stereo, the app selects the eight-channel CABLE Input loopback instead, including for previously saved selections. Other stereo sources display a warning.
 
 ## Build
 

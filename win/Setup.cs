@@ -75,7 +75,7 @@ static class Setup {
             shortcut.Save();
             using(var key=Registry.CurrentUser.CreateSubKey(Uninstall)){
                 key.SetValue("DisplayName","Virtual 7.1");
-                key.SetValue("DisplayVersion","0.1.0");
+                key.SetValue("DisplayVersion","0.1.1");
                 key.SetValue("DisplayIcon",program);
                 key.SetValue("UninstallString","\""+setup+"\" --uninstall");
             }

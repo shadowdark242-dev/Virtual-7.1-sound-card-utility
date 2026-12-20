@@ -12,6 +12,7 @@ struct Endpoint {
   int channels, hz, bits;
 };
 std::vector<Endpoint> devices(bool capture);
+std::wstring defaultOutput() noexcept;
 long configureCable();
 struct Route {
   std::wstring input, output;

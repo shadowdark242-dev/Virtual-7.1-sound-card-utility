@@ -42,6 +42,7 @@ std::string audioError;
 std::wstring initialPage;
 Json saved;
 bool dirty = false, ready = false, smoke = false;
+std::wstring systemOutput;
 void trace(const std::string &line) {
   if (smoke)
     std::ofstream(home / L"launch.log", std::ios::app) << line << '\n';
@@ -158,11 +159,13 @@ Json endpoints(bool input) {
     auto name = utf(ep.name) + " · " + std::to_string(ep.channels) + " ch / " +
                 std::to_string(ep.bits) + " bit / " + std::to_string(ep.hz) +
                 " Hz";
-    list.push_back({{"name", name}, {"id", utf(ep.id)}});
+    list.push_back(
+        {{"name", name}, {"id", utf(ep.id)}, {"channels", ep.channels}});
   }
   return list;
 }
 void scan(bool initial) {
+  systemOutput = defaultOutput();
   profiles.clear();
   std::error_code ec;
   fs::recursive_directory_iterator it(
@@ -185,7 +188,8 @@ void scan(bool initial) {
                {"outputs", endpoints(false)},
                {"folder", utf(folder.wstring())},
                {"profiles", profiles},
-               {"startup", startup()}};
+               {"startup", startup()},
+               {"defaultOutput", utf(systemOutput)}};
   if (initial)
     data["state"] = saved;
   post(data);
@@ -214,6 +218,8 @@ void configure(Engine &engine, const Json &j, bool mic) {
           wide(j.at("dst").get<std::string>()),
           {},
           mic};
+  if (!mic && r.output == L"@default")
+    r.output = defaultOutput();
   if (r.input.empty() || r.output.empty() || r.input == L"loop:" + r.output) {
     engine.stop();
     audioError = mic ? "Select mic input and output"
@@ -524,6 +530,16 @@ LRESULT CALLBACK procedure(HWND h, UINT msg, WPARAM w, LPARAM l) {
     post({{"op", w == 1 ? "power" : "ab"}});
     return 0;
   case WM_TIMER:
+    if (w == 4) {
+      if (ready && defaultOutput() != systemOutput) {
+        try {
+          scan(false);
+        } catch (...) {
+          issue("ERROR Failed to refresh system playback device");
+        }
+      }
+      return 0;
+    }
     if (w == saveTimer) {
       KillTimer(h, w);
       save();
@@ -624,7 +640,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command, int) {
   }
   diagnostics.open(home, !saved.is_object() || !saved.contains("logging") ||
                              saved["logging"] != false);
-  diagnostics.write("INFO Virtual 7.1 v0.1.0 started");
+  diagnostics.write("INFO Virtual 7.1 v0.1.1 started");
   if (damaged)
     diagnostics.write("WARN Invalid settings file; using defaults");
   folder = L"C:\\Program Files\\EqualizerAPO\\config\\HeSuVi\\hrir";
@@ -668,6 +684,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command, int) {
       diagnostics.write("WARN Hotkey Ctrl+Alt+B unavailable");
   }
   SetTimer(window, 1, 80, nullptr);
+  SetTimer(window, 4, 2000, nullptr);
   if (FAILED(CreateCoreWebView2EnvironmentWithOptions(
           nullptr, (home / L"WebView").c_str(), nullptr, &environment)))
     fail();

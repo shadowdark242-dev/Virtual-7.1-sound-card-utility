@@ -134,6 +134,20 @@ std::vector<Endpoint> devices(bool capture) {
 }
 // Optional Windows endpoint format configuration. IPolicyConfig is not a
 // supported public SDK interface. Never use it for non-cable devices.
+std::wstring defaultOutput() noexcept {
+  try {
+    ComPtr<IMMDevice> device;
+    if (FAILED(
+            enumerator()->GetDefaultAudioEndpoint(eRender, eConsole, &device)))
+      return {};
+    TaskMem<wchar_t> id;
+    if (FAILED(device->GetId(&id.ptr)))
+      return {};
+    return id.ptr;
+  } catch (...) {
+    return {};
+  }
+}
 long configureCable() {
   struct Policy : IUnknown {
     virtual HRESULT STDMETHODCALLTYPE GetMixFormat(PCWSTR, WAVEFORMATEX **) = 0;
@@ -373,7 +387,8 @@ void Engine::stream(Route r, Controls p, std::stop_token stopToken) {
         float maxima[10]{};
         for (int k = 0; k < block; ++k) {
           for (int c = 0; c < 8; ++c)
-            maxima[c] = std::max(maxima[c], std::abs(chunk[k][c]) * p.gain[c]);
+            // Input meters precede gain, mute/solo and spatial processing.
+            maxima[c] = std::max(maxima[c], std::abs(chunk[k][c]));
           for (int e = 0; e < 2; ++e)
             maxima[8 + e] = std::max(maxima[8 + e], std::abs(result[k][e]));
           fifo[write++ % size] = result[k];

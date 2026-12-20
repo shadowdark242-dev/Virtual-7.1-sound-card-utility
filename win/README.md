@@ -25,6 +25,8 @@ The offline v71_render test tool accepts a raw 48 kHz interleaved float32 Window
 
 ## Diagnostics
 
+With Node.js, Playwright and Chrome installed, run `node tests/ui.cjs` to check route selection, migration from a saved stereo cable endpoint and individual input/output meter mappings.
+
 Audio workers publish counters and HRESULTs via atomics. The UI groups repeated dropout reports over five seconds. A bounded 256-message queue feeds a below-normal-priority writer. It sleeps when idle and batches messages over 200 ms. Overload drops diagnostics and reports the count with the next event. Two rotating files are capped at 2 MiB each. The diagnostic switch persists across launches.
 
 Nothing in `core/` may depend on this directory.

@@ -1,6 +1,6 @@
 # Plan
 
-Status: Windows 0.1.0 preview. Stages 1–5 and 7 have initial implementations. Stage 6 is pending. Last updated 2026-12-20.
+Status: Windows 0.1.1 preview. Stages 1–5 and 7 have initial implementations. Stage 6 is pending. Last updated 2026-12-20.
 
 ## Implementation notes
 

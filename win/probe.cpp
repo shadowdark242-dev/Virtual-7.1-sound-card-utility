@@ -7,6 +7,7 @@ int main(int argc, char **argv) {
   if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED)))
     return 1;
   desktop::Route route;
+  std::wcout << L"System output ID: " << desktop::defaultOutput() << L"\n";
   for (bool capture : {true, false}) {
     for (auto &ep : desktop::devices(capture)) {
       std::wstring name = ep.name;
