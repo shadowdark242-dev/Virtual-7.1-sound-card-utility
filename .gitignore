@@ -1,0 +1,29 @@
+# Build output
+build/
+out/
+cmake-build-*/
+*.obj
+*.o
+*.a
+*.lib
+*.exe
+*.dll
+*.pdb
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+
+# Audio and large binaries (store reference recordings in GitHub releases or Git LFS)
+*.wav
+*.flac
+*.mp3
+*.ogg
+*.mp4
+*.mkv
+
+# OS
+.DS_Store
+Thumbs.db
