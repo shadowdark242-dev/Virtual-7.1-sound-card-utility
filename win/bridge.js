@@ -24,9 +24,67 @@ const micMode=all('#micInput select')[1]
 const micOut=document.createElement('select')
 micOut.id='micOut'
 micOut.setAttribute('aria-label','Processed microphone output')
-$('#micInput h2').insertBefore(micOut,micSwitch)
-micOut.style.cssText='max-width:50%;margin-left:auto;height:29px;font-weight:400'
-micSwitch.style.marginLeft='0'
+// Microphone panel: Input (the real microphone), Output (where the processed
+// voice goes) and a hint naming the device to pick in chat apps.
+$('#micInput h2').firstChild.textContent='Microphone'
+const micGain=$('#micInput input[type=range]')
+const micInputLabel=micSource.closest('label')
+micInputLabel.firstChild.textContent='Input'
+const micOutLabel=document.createElement('label')
+micOutLabel.append('Output',micOut)
+micInputLabel.after(micOutLabel)
+micOut.style.cssText='min-width:0'
+micInputLabel.parentElement.insertAdjacentHTML('beforeend','<small id="micHint" style="grid-column:1/-1;color:#9fb3c6;line-height:1.4"></small>')
+let micOutputs=[], micInputs=[], micProfiles={}, micCurrent=''
+const baseName=n=>(n||'').split(' · ')[0]
+const deviceTag=n=>(baseName(n).match(/\(([^()]*)\)\s*$/)||[])[1]||''
+const isVirtual=tag=>/VB-Audio|Voicemeeter|Steam Streaming|Virtual Cable/i.test(tag)
+function micConflict(out){
+ // The cable feeding the surround engine and the microphone's own device
+ // cannot take the processed voice without mixing or feedback.
+ const src=inputDevices.find(x=>x.id===$('#source').value)
+ const tag=deviceTag(out.name)
+ if(src&&tag&&deviceTag(src.name)===tag)return 'used by surround'
+ const mic=micInputs.find(x=>x.id===micSource.value)
+ if(mic&&tag&&deviceTag(mic.name)===tag)return 'same device as input'
+ return ''
+}
+function refreshMicOutputs(){
+ for(const opt of micOut.options){
+  const out=micOutputs.find(x=>x.id===opt.value)
+  if(!out)continue
+  const conflict=micConflict(out)
+  opt.textContent=baseName(out.name)+' · '+(conflict||(isVirtual(deviceTag(out.name))?'for chat':'monitor'))
+  opt.disabled=!!conflict
+ }
+ if(micOut.selectedOptions[0]?.disabled)micOut.value=''
+ micHint()
+}
+function micHint(){
+ const out=micOutputs.find(x=>x.id===micOut.value)
+ const tag=out?deviceTag(out.name):''
+ const rec=isVirtual(tag)&&micInputs.find(x=>deviceTag(x.name)===tag)
+ $('#micHint').textContent=!out?'Choose where to send the processed microphone.':
+  rec?'In Discord, OBS or a game, choose “'+baseName(rec.name)+'” as the microphone.':
+  'Monitoring only: chat apps cannot record from this device. Choose a virtual cable to use the processed voice in chat.'
+}
+function saveMic(){
+ if(micCurrent)micProfiles[micCurrent]={output:micOut.value,routing:micMode.selectedIndex,gain:+micGain.value}
+}
+function loadMic(){
+ micCurrent=micSource.value
+ const p=micProfiles[micCurrent]
+ if(p){
+  if([...micOut.options].some(o=>o.value===p.output))micOut.value=p.output
+  micMode.selectedIndex=p.routing??0
+  micGain.value=p.gain??0
+  micGain.oninput?.()
+ }
+ refreshMicOutputs()
+}
+micSource.addEventListener('change',()=>{saveMic();loadMic()})
+for(const el of [micOut,micMode])el.addEventListener('change',()=>{saveMic();micHint()})
+micGain.addEventListener('input',saveMic)
 $('header small').textContent='WASAPI'
 $('#preferences small').textContent='Ctrl+Alt+V · Toggle engine    /    Ctrl+Alt+B · Switch A/B'
 $('#installStatus').textContent='Official setup requires administrator approval and a restart.'
@@ -117,12 +175,14 @@ function correctCableSource(){
 }
 $('#source').addEventListener('change',correctCableSource)
 $('#dest').addEventListener('change',checkSource)
+$('#source').addEventListener('change',refreshMicOutputs)
 all('nav button').forEach(b=>b.addEventListener('click',checkSource))
 const configInputs=all('input[type=range],.preset,#format')
 const toggles=all('article .switch,.strip button,#logging')
 function getState(){
  return {values:configInputs.map(b=>b.value),toggles:toggles.map(on),power:on(power),logging:on($('#logging')),showMetrics:on($('#showMetrics')),
   devices:[$('#source'),$('#dest'),micSource,micOut].map(b=>b.value),
+  micProfiles:(saveMic(),micProfiles),
   folder:$('#folder').value,profiles:slots.map(i=>profile.options[i]?.value||''),slot,favorites:[...favorites],pos}
 }
 function putState(s){
@@ -165,7 +225,12 @@ function populate(m){
  const destinations=[{id:'@default',name:'System output · '+(current?.name||'No playback device')},disconnected,...physical]
  options($('#dest'),destinations,dst??'@default',dst?1:0)
  options(micSource,[disconnected,...m.inputs],input)
- options(micOut,[{id:'',name:'Route mic to…'},...outs],output)
+ options(micOut,[{id:'',name:'Choose output…'},...outs],output)
+ micOutputs=outs
+ micInputs=m.inputs
+ if(state.micProfiles)micProfiles={...state.micProfiles}
+ micCurrent=''
+ loadMic()
  $('#folder').value=m.folder
  favorites.clear();state.favorites?.forEach(x=>favorites.add(x))
  const profiles=['',...m.profiles].map(id=>({id,name:(favorites.has(id)?'★ ':'')+(id||'Studio · Built-in')}))
