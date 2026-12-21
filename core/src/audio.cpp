@@ -225,8 +225,11 @@ Processor::Processor(const Filters &f, bool microphone)
 }
 void Processor::set(const Controls &p) noexcept {
   if (p.format != params.format || p.surround != params.surround ||
-      p.upmix != params.upmix) {
+      p.upmix != params.upmix || p.automatic != params.automatic) {
     conv.reset();
+    autoHold = 0;
+    autoMix = 0;
+    autoActive = false;
   }
   if (p.test != params.test)
     tone = 0;
@@ -253,6 +256,30 @@ void Processor::process(std::span<const Frame, block> in,
         if (std::abs(frame[k]) > .0001f)
           multiHold = rate;
   }
+  // Auto: plain stereo (nothing in C, LFE, sides or backs relative to the
+  // front pair) bypasses the convolution; real surround content fades it in
+  // quickly and it fades out only after a few seconds without surround.
+  const bool autoBypass = !mic && p.automatic && !p.upmix && p.test < 0 &&
+                          p.surround && (p.format == 8 || p.format == 6);
+  float autoTarget = 1;
+  if (autoBypass) {
+    double front = 0, around = 0;
+    for (const auto &frame : in) {
+      front += double(frame[0]) * frame[0] + double(frame[1]) * frame[1];
+      for (int k = 2; k < 8; ++k)
+        around += double(frame[k]) * frame[k];
+    }
+    const double relative = std::pow(10.0, autoRelativeDb / 10);
+    const double floorPower = block * std::pow(10.0, autoFloorDb / 10);
+    if (around > floorPower && around > front * relative)
+      autoHold = int(autoHoldSeconds * rate);
+    else
+      autoHold = std::max(0, autoHold - block);
+    autoTarget = autoHold > 0 ? 1.f : 0.f;
+    if (autoTarget > 0 && autoMix == 0)
+      conv.reset(); // start the spatial path from a clean state
+    autoActive = autoTarget > 0;
+  }
   bool stereo = p.format == 2 ||
                 (p.upmix && (p.format == 8 || p.format == 6) && multiHold == 0);
   for (int i = 0; i < block; ++i) {
@@ -269,8 +296,8 @@ void Processor::process(std::span<const Frame, block> in,
       if (tone < rate * 3 / 4) {
         float ramp =
             std::min({1.f, tone / 480.f, (rate * 3 / 4 - tone) / 480.f});
-        s[p.test] = .35f * ramp *
-                    std::sin(2 * pi * (p.test == 3 ? 70 : 440) * tone / rate);
+        // Broadband noise is far easier to localise than a sine tone.
+        s[p.test] = 1.2f * ramp * noise.next();
         ++tone;
       }
     }
@@ -311,10 +338,27 @@ void Processor::process(std::span<const Frame, block> in,
     }
   }
   bool spatial = !mic && p.surround && (p.format != 2 || p.upmix);
+  bool blended = false;
+  if (spatial && autoBypass && autoTarget == 0 && autoMix == 0)
+    spatial = false; // stereo source: leave it untouched
   if (spatial)
     conv.run(source.data(), out.data());
   else
     std::copy(direct.begin(), direct.end(), out.begin());
+  if (spatial && autoBypass) {
+    // Crossfade between the plain mix and the spatial render. The match gain
+    // is applied here so both sides of the fade have the same loudness.
+    const float wetGain = p.match ? correction : 1.f;
+    const float step =
+        autoTarget > autoMix ? 1.f / (autoAttack * rate) : 1.f / (autoRelease * rate);
+    for (int i = 0; i < block; ++i) {
+      autoMix = autoTarget > autoMix ? std::min(autoTarget, autoMix + step)
+                                     : std::max(autoTarget, autoMix - step);
+      for (int e = 0; e < 2; ++e)
+        out[i][e] = autoMix * wetGain * out[i][e] + (1 - autoMix) * direct[i][e];
+    }
+    blended = true;
+  }
   for (int i = 0; i < block; ++i) {
     auto &pair = out[i];
     for (int e = 0; e < 2; ++e) {
@@ -324,7 +368,7 @@ void Processor::process(std::span<const Frame, block> in,
         pair[e] = 0;
     }
     float gain = p.gain[8];
-    if (spatial && p.match)
+    if (spatial && p.match && !blended)
       gain *= correction;
     float peak = std::max(std::abs(pair[0]), std::abs(pair[1])) * gain;
     float prev = env;
@@ -351,5 +395,64 @@ void Processor::process(std::span<const Frame, block> in,
     for (auto &x : pair)
       x = std::clamp(x * gain, -1.f, 1.f);
   }
+}
+int Processor::detected() const noexcept {
+  if (mic || !params.automatic)
+    return 0;
+  if (params.upmix)
+    return params.format;
+  return autoActive || autoMix > 0 ? params.format : 2;
+}
+float PinkNoise::next() noexcept {
+  state ^= state << 13;
+  state ^= state >> 17;
+  state ^= state << 5;
+  const float white = float(int32_t(state)) / 2147483648.f;
+  b[0] = .99886f * b[0] + white * .0555179f;
+  b[1] = .99332f * b[1] + white * .0750759f;
+  b[2] = .96900f * b[2] + white * .1538520f;
+  b[3] = .86650f * b[3] + white * .3104856f;
+  b[4] = .55000f * b[4] + white * .5329522f;
+  b[5] = -.7616f * b[5] - white * .0168980f;
+  const float pink =
+      b[0] + b[1] + b[2] + b[3] + b[4] + b[5] + b[6] + white * .5362f;
+  b[6] = white * .115926f;
+  // First-order high-pass at about 40 Hz removes the DC and sub-bass drift.
+  constexpr float r = .9948f;
+  const float out = pink - last + r * hp;
+  last = pink;
+  hp = out;
+  return out * .068f;
+}
+std::vector<Frame> channel_test(float burstSeconds) {
+  const int burst = int(burstSeconds * rate), gap = rate * 3 / 10,
+            ramp = rate / 100;
+  std::vector<Frame> frames;
+  frames.reserve(std::size_t(8 * (burst + gap)));
+  PinkNoise noise;
+  Biquad low; // the LFE burst is low-passed noise
+  {
+    const float w = 2 * pi * 90.f / rate, alpha = std::sin(w) / std::sqrt(2.f),
+                norm = 1 / (1 + alpha);
+    low.a = low.c = (1 - std::cos(w)) * norm * .5f;
+    low.b = 2 * low.a;
+    low.d = -2 * std::cos(w) * norm;
+    low.e = (1 - alpha) * norm;
+  }
+  for (int slot : channel_test_order) {
+    for (int i = 0; i < burst + gap; ++i) {
+      Frame f{};
+      if (i < burst) {
+        const float edge = std::min({1.f, float(i) / ramp, float(burst - i) / ramp});
+        const float shaped = .5f - .5f * std::cos(pi * edge);
+        float x = noise.next();
+        if (slot == 3)
+          x = 3.f * low.step(x);
+        f[slot] = 1.2f * shaped * x;
+      }
+      frames.push_back(f);
+    }
+  }
+  return frames;
 }
 } // namespace v71

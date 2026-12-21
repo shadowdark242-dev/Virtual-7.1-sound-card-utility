@@ -83,7 +83,10 @@ void issue(const std::string &msg) {
 struct Monitor {
   long error = 0;
   int drops = 0, channels = 0;
-  ULONGLONG lastReport = 0;
+  ULONGLONG lastReport = 0, startedAt = 0;
+  // Discontinuities right after a stream (re)starts are expected while the
+  // queues fill; they are logged as INFO instead of warnings.
+  static constexpr ULONGLONG startupWindow = 2000;
   void poll(const std::string &label, Engine &e) {
     auto code = e.error.load();
     if (code != error && code) {
@@ -101,6 +104,7 @@ struct Monitor {
     error = code;
     if (channels != e.channels.load()) {
       channels = e.channels.load();
+      startedAt = channels ? GetTickCount64() : 0;
       diagnostics.write(
           "INFO " + label +
           (channels ? " started " + std::to_string(channels) + "ch at 48000 Hz"
@@ -112,12 +116,18 @@ struct Monitor {
     if ((!lastReport || now - lastReport >= 5000) &&
         (drops < e.drops || e.cpu > 750)) {
       int count = e.drops.load();
-      issue("WARN " + label + " discontinuities +" +
+      const bool startup = startedAt && now - startedAt < startupWindow;
+      std::string line = (startup ? "INFO " : "WARN ") + label +
+                         (startup ? " startup" : "") + " discontinuities +" +
             std::to_string(count - drops) +
             " total capture gaps=" + std::to_string(e.gaps.load()) +
             " total queue overruns=" + std::to_string(e.overruns.load()) +
             " DSP=" + std::to_string(e.cpu / 10) +
-            "% estimated queue=" + std::to_string(e.latency.load()) + "ms");
+            "% estimated queue=" + std::to_string(e.latency.load()) + "ms";
+      if (startup)
+        diagnostics.write(line);
+      else
+        issue(line);
       drops = count;
       lastReport = now;
     }
@@ -286,6 +296,7 @@ Json stats(Engine &engine) {
           {"peaks", peaks},
           {"testState", engine.testState.load()},
           {"sampleAvailable", engine.sampleAvailable.load()},
+          {"detected", engine.detected.load()},
           {"error", error.str()}};
 }
 void install() {
@@ -752,7 +763,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR command, int) {
   }
   diagnostics.open(home, !saved.is_object() || !saved.contains("logging") ||
                              saved["logging"] != false);
-  diagnostics.write("INFO Virtual 7.1 v0.1.3 started");
+  diagnostics.write("INFO Virtual 7.1 v" V71_VERSION " (" V71_COMMIT ") started");
   if (damaged)
     diagnostics.write("WARN Invalid settings file; using defaults");
   folder = L"C:\\Program Files\\EqualizerAPO\\config\\HeSuVi\\hrir";

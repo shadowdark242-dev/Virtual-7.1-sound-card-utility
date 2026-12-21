@@ -63,7 +63,7 @@ $('#bank input[aria-label="Master gain"]').value=-12
 all('.track input').at(-1).oninput()
 $('#audioFormat').textContent='DSP · 48 kHz'
 $('#dropouts').textContent='Idle'
-$('#test').title='Play the spoken surround test at the current master level'
+$('#test').title='Play a noise burst on each speaker in turn at the current master level'
 const order=[0,1,2,3,6,7,4,5]
 const channelNames=['Front left','Front right','Center','Subwoofer','Side left','Side right','Rear left','Rear right']
 $('#mix h2 small').textContent='Channel level · Gain dB'
@@ -244,7 +244,7 @@ testButton.onclick=()=>{
  voiceTest=true
  voiceStarted=false
  testButton.querySelector('span').textContent='Stop test'
- $('#hint').textContent='Playing spoken 7.1 test…'
+ $('#hint').textContent='Playing 7.1 test…'
  schedule()
 }
 function meter(i,peak){
@@ -275,7 +275,11 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
   lastError=stream.error
   captureChannels=m.play.n||captureChannels
   refreshLayout()
-  if($('#mic').hidden)$('#channels').textContent=stream.n?stream.n+' in · '+(layout()===8?'7.1':layout()===6?'5.1':'Stereo')+(on($('#upmix'))&&layout()<=2?' upmix':'')+' → 2 out':'Playback'
+  if($('#mic').hidden){
+   const d=m.play.detected||0
+   const shown=d===8?'Auto 7.1':d===6?'Auto 5.1':d===2?'Auto stereo · bypass':layout()===8?'7.1':layout()===6?'5.1':'Stereo'
+   $('#channels').textContent=stream.n?stream.n+' in · '+shown+(on($('#upmix'))&&layout()<=2?' upmix':'')+' → 2 out':'Playback'
+  }
   checkSource()
   if(on($('#showMetrics'))){
    $('#latencyMetric').textContent='Est. '+stream.ms+' ms'
@@ -288,14 +292,14 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
     const active=order.map((n,i)=>channelEnabled(i)&&m.play.peaks[n]>.025)
     all('.speaker').forEach((speaker,i)=>speaker.classList.toggle('lit',active[i]))
     const names=channelNames.filter((_,i)=>active[i])
-    $('#hint').textContent=names.length?'Test · '+names.join(' / '):'Playing spoken 7.1 test…'
+    $('#hint').textContent=names.length?'Test · '+names.join(' / '):'Playing 7.1 test…'
    }
   }
   sampleAvailable=!!m.play.sampleAvailable
   if(m.play.testState===1)voiceStarted=true
   if(voiceTest&&((voiceStarted&&m.play.testState===2)||m.play.testState===3||!m.play.n))stopTest()
   testButton.disabled=!m.play.n
-  testButton.title=sampleAvailable?'Play the spoken 7.1 test':'Spoken test unavailable; play channel tones'
+  testButton.title=sampleAvailable?'Play a noise burst on each speaker in turn':'Test unavailable; play channel bursts'
  }
 })
 refreshLayout()

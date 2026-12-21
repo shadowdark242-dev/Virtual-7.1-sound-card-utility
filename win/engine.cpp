@@ -207,6 +207,7 @@ void Engine::stop() {
   gaps = 0;
   overruns = 0;
   testState = 0;
+  detected = 0;
   sampleAvailable = false;
   for (auto &p : peaks)
     p = 0;
@@ -302,8 +303,10 @@ void Engine::stream(Route r, Controls p, std::stop_token stopToken) {
   int reader = 2;
   auto configure = [&] {
     auto config = p;
-    if (!config.format)
+    if (!config.format) {
       config.format = input.n;
+      config.automatic = input.n > 2;
+    }
     processors[active]->set(config);
   };
   configure();
@@ -419,6 +422,7 @@ void Engine::stream(Route r, Controls p, std::stop_token stopToken) {
         if (!r.microphone) {
           const auto &levels = processors[active]->levels();
           std::copy(levels.begin(), levels.end(), maxima);
+          detected = processors[active]->detected();
         }
         for (int k = 0; k < block; ++k) {
           if (r.microphone)

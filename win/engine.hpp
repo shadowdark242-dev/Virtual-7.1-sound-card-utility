@@ -39,6 +39,8 @@ public:
   std::atomic<int> gaps{0}, overruns{0};
   std::atomic<int> testState{0}; // 0 idle, 1 playing, 2 finished, 3 unavailable
   std::atomic<bool> sampleAvailable{false};
+  // Layout the Auto format renders: 0 off, 2 stereo bypass, 6 or 8.
+  std::atomic<int> detected{0};
   std::array<std::atomic<float>, 10> peaks{};
   void update(Route, v71::Controls);
   void stop();
