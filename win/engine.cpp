@@ -1,5 +1,6 @@
 #include "engine.hpp"
 #include "test_sample.hpp"
+#include "v71/resample.hpp"
 #include <algorithm>
 #include <audioclient.h>
 #include <avrt.h>
@@ -289,9 +290,14 @@ void Engine::stream(Route r, Controls p, std::stop_token stopToken) {
   check(output.client->GetService(IID_PPV_ARGS(&render)));
   std::array<Frame, block> chunk{};
   std::array<Stereo, block> result{};
-  constexpr unsigned size = 16384;
-  std::vector<Stereo> fifo(size);
-  unsigned write = 0, read = 0, filled = 0;
+  // Capture and render run on different clocks. The resampler absorbs the
+  // difference so the queue neither grows nor runs dry over time.
+  Resampler fifo(1 << 15);
+  DriftController drift;
+  std::vector<Stereo> scratch(output.capacity);
+  const auto map = channel_map(input.mask, input.n);
+  unsigned filled = 0;
+  LARGE_INTEGER lastRender{};
   bool started = false;
   int reader = 2;
   auto configure = [&] {
@@ -353,7 +359,9 @@ void Engine::stream(Route r, Controls p, std::stop_token stopToken) {
         frame = {};
         if (!(flags & AUDCLNT_BUFFERFLAGS_SILENT)) {
           for (int c = 0; c < input.n; ++c) {
-            int dst = input.n == 6 && c >= 4 ? c + 2 : c;
+            int dst = map[c];
+            if (dst < 0)
+              continue;
             auto x = samples[j * input.n + c];
             frame[dst] = std::isfinite(x) ? std::clamp(x, -8.f, 8.f) : 0;
           }
@@ -418,43 +426,49 @@ void Engine::stream(Route r, Controls p, std::stop_token stopToken) {
               maxima[c] = std::max(maxima[c], std::abs(chunk[k][c]));
           for (int e = 0; e < 2; ++e)
             maxima[8 + e] = std::max(maxima[8 + e], std::abs(result[k][e]));
-          fifo[write++ % size] = result[k];
         }
         for (int c = 0; c < 10; ++c)
           peaks[c] = std::max(maxima[c], peaks[c].load() * .978f);
-        if (write - read > size) {
-          read = write - size;
+        if (!fifo.push(result.data(), block))
           ++drops;
-        }
       }
       check(capture->ReleaseBuffer(packet));
       check(capture->GetNextPacketSize(&packet));
     }
-    if (!started && write - read < rate / 100 + block)
+    if (!started && fifo.buffered() < rate / 100 + block)
       continue;
     phase = "write render buffer";
     UINT32 padding = 0;
     check(output.client->GetCurrentPadding(&padding));
-    if (!padding && started && event == WAIT_OBJECT_0 + 1 && write == read) {
+    const double ratio = drift.ratio();
+    if (!padding && started && event == WAIT_OBJECT_0 + 1 &&
+        fifo.available(ratio) == 0) {
       ++drops;
       // Re-prime one period after starvation to break repeated underruns.
       check(output.client->Stop());
       started = false;
       continue;
     }
-    // Bound queue growth when the capture and render clocks drift apart.
-    if (write - read > output.capacity + rate / 50 + block) {
-      read = write - output.capacity - block;
+    // Hard resynchronisation only if the queue is far beyond the level the
+    // drift controller holds (for example after the source stalled).
+    const double queued = fifo.buffered() + padding;
+    const double ceiling = drift.locked()
+                               ? drift.target() + rate / 20
+                               : double(output.capacity + rate / 50 + block);
+    if (queued > ceiling) {
+      fifo.skip(queued - (drift.locked() ? drift.target() : ceiling - rate / 50));
       ++drops;
       ++overruns;
     }
-    UINT32 frames = std::min(write - read, output.capacity - padding);
+    UINT32 frames = UINT32(std::min<std::size_t>(fifo.available(ratio),
+                                                 output.capacity - padding));
     if (frames) {
       BYTE *dest = nullptr;
       check(render->GetBuffer(frames, &dest));
+      const auto produced = fifo.pull(scratch.data(), frames, ratio);
       auto samples = reinterpret_cast<float *>(dest);
       for (UINT32 i = 0; i < frames; ++i) {
-        auto &pair = fifo[read++ % size];
+        const auto pair = i < produced ? scratch[i] : Stereo{};
         samples[i * 2] = pair[0];
         samples[i * 2 + 1] = pair[1];
       }
@@ -462,10 +476,19 @@ void Engine::stream(Route r, Controls p, std::stop_token stopToken) {
       if (!started) {
         check(output.client->Start());
         started = true;
+        QueryPerformanceCounter(&lastRender);
       }
     }
+    if (started) {
+      LARGE_INTEGER now{};
+      QueryPerformanceCounter(&now);
+      const double seconds =
+          double(now.QuadPart - lastRender.QuadPart) / double(freq.QuadPart);
+      lastRender = now;
+      drift.update(fifo.buffered() + padding + frames, seconds);
+    }
     latency = int((input.latency + output.latency) / 10000 +
-                  (padding + write - read + block) * 1000 / rate);
+                  (padding + fifo.buffered() + block) * 1000 / rate);
   }
 }
 } // namespace desktop

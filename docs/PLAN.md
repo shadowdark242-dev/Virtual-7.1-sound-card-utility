@@ -5,11 +5,13 @@ Status: Windows 0.1.3 preview. Stages 1–5 and 7 have initial implementations. 
 ## Implementation notes
 
 - Prefer loopback on the 8-channel CABLE Input endpoint when CABLE Output exposes only stereo. Shared WASAPI converts to and from 48 kHz float. Routing is explicit. The user keeps control of system defaults.
-- The DSP uses uniform 128-frame partitions, an in-tree FFT, PCM/float WAV reader and linear 44.1 to 48 kHz HRIR conversion. Symmetric 7-channel files use mirrored ear pairs. Separate 14-channel files use both banks. The built-in profile is synthetic.
-- Profile changes prepare a new convolver outside the audio callback and crossfade for 512 frames. The mixer uses gain and stereo panning approximations for speaker movement. The level matcher compares smoothed stereo power to the direct mix. This is an approximation to perceptual loudness. The limiter is sample-peak based.
+- The DSP uses a two-stage partitioned convolver (128-frame head for the first 1024 samples, 1024-frame tail for longer profiles, about 4.5 times cheaper on 65536-sample profiles), an in-tree FFT, a PCM/float WAV reader and Kaiser-windowed sinc 44.1 to 48 kHz HRIR conversion. Symmetric 7-channel files use mirrored ear pairs. Separate 14-channel files use both banks. The built-in profile is synthetic.
+- Profile changes prepare a new convolver outside the audio callback and crossfade for 512 frames. The mixer uses gain and stereo panning approximations for speaker movement. The level matcher is a static gain per profile, computed once at load from the profile's response at four points per octave between 100 Hz and 10 kHz against the plain downmix weights. It does not ride the signal, so it cannot pump. It is still an approximation to perceptual loudness. The limiter is sample-peak based.
 - The mic path has independent EQ, gain, mono routing, adaptive level-based noise attenuation, transient suppression, gate and compression. Chat routing requires an available virtual output. The app does not include a microphone driver.
 - Automatic 7.1 format configuration is opt-in and uses the undocumented Windows IPolicyConfig ABI. If unavailable, Windows Sound provides manual configuration. VB-Cable setup is launched explicitly from Settings, checks the official package digest and publisher, and leaves elevation, reboot and driver removal to the user.
-- Known limits include no per-application exclusions, no automatic reconnect after device removal, no adaptive clock resampling for long sessions and no guarantee that pre-existing APO processing can be bypassed. Device changes may restart streams. Stereo upmix on an eight-channel endpoint uses channel activity detection. Force Stereo when needed.
+- Capture and render clocks are reconciled by a band-limited variable-ratio resampler (32-tap Kaiser sinc) driven by a PI controller. The controller learns the natural queue depth during the first two seconds and holds it; the ratio is limited to +/-2000 ppm. Hard resynchronisation only happens if the queue exceeds that level by 50 ms.
+- Input channels are placed by the endpoint channel mask, so 5.1 with back or side speakers and other layouts land in the right slots.
+- Known limits include no per-application exclusions, no automatic reconnect after device removal and no guarantee that pre-existing APO processing can be bypassed. Device changes may restart streams. Stereo upmix on an eight-channel endpoint uses channel activity detection. Force Stereo when needed.
 
 ## Dependency record
 
@@ -80,5 +82,6 @@ Measure the loudness difference between the effect on and off and compensate wit
 ## Open questions
 
 - Single-user tool or public release (affects profile licensing and the installer)?
-- Long-session drift correction and a Windows CI build.
+- A Windows CI build.
+- The 1024-frame tail stage runs once every eight blocks. With very long profiles this is a short CPU burst that the capture and device buffers have to absorb; spreading the tail work across blocks is a possible follow-up.
 - Cross-review process details: see `REVIEW.md`.
