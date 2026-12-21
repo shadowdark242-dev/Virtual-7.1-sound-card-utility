@@ -85,7 +85,9 @@ footer{padding:0 16px;height:34px;background:#1b2a3a;gap:18px;border-top:1px sol
 .control label{justify-content:space-between}
 .control select{max-width:65%}
 #mic{grid-template-columns:minmax(0,1fr) 300px;min-height:578px}
-#micInput .control{grid-template-columns:1fr 1fr;align-items:center;gap:12px}
+#micInput .control{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:12px}
+#micInput .control label{min-width:0;gap:12px;white-space:nowrap}
+#micInput .control select{flex:1 1 0;min-width:0;max-width:none}
 #micInput .control input{grid-column:2}
 #micLeft{display:grid;grid-template-rows:auto 1fr;gap:10px;min-width:0}
 #mic #micEq{display:block}
