@@ -2,7 +2,7 @@
 
 A free, open-source Windows utility that turns **any stereo headphone output into a virtual 7.1 sound card**: games and apps send 7.1 (or plain stereo) audio in, and the utility renders it to headphones with HRTF/HRIR convolution, an equalizer and level compensation.
 
-> **Windows x64 preview 0.1.4.** The native WASAPI pipeline and desktop UI are available for testing. Stage 6 listening and hardware acceptance are pending.
+> **Windows x64 preview 0.1.4.** Tested by the maintainer on a PreSonus Studio 24c: a full gaming session without audible clicks or defects. The microphone path and some settings are not yet tested on hardware. Formal stage 6 acceptance is pending.
 
 ![Virtual 7.1 main window: HRIR profile, speaker layout and channel mixer while streaming](docs/images/main-window-0.1.4-v2.png)
 
@@ -16,7 +16,7 @@ Get `Virtual71-Setup.exe` or `Virtual71-portable.zip` from [Releases](https://gi
 - **Auto format follows the content.** Plain stereo (videos, music, voice chat) passes through untouched. When a game sends real surround audio, the spatial render fades in; it fades out a few seconds after the surround content stops. The status line shows what Auto detected.
 - **HeSuVi profiles** (7- and 14-channel WAV) from a local HeSuVi installation, A/B slots, loudness matching per profile, 10-band EQ, per-channel levels, draggable speaker positions, optional stereo upmix.
 - **Stable long sessions:** clock-drift compensation between the virtual cable and the output device, and a two-stage convolver that keeps long profiles cheap.
-- **Microphone path** with EQ, noise attenuation, gate and compressor (monitoring or a second virtual cable for chat).
+- **Microphone path** with gain, EQ, noise attenuation, gate and compressor. Pick your microphone and where the processed voice goes; settings are remembered per microphone (for example desk mic and VR headset mic).
 
 ## Run
 
@@ -40,6 +40,21 @@ Channel meters show the selected speaker layout before its channel faders, and M
 
 The first log line shows the version and build commit, for example `v0.1.4 (edc8987)`. Discontinuities during the first 2 s after a stream starts are logged as INFO startup events; later ones are warnings.
 
+### Microphone in chat apps
+
+The app plays the processed voice into a playback device; Discord, OBS or a game then records it from the matching recording device. That has to be a **second virtual cable**: CABLE Input already carries the game audio for surround, so sending the voice there would mix it with the game. The Microphone tab marks that cable as *used by surround* and shows which recording device to pick for the output you choose. Options for the second cable:
+
+- **Steam Streaming Microphone** pair, installed with Steam: output *Speakers (Steam Streaming Microphone)*, record from *Microphone (Steam Streaming Microphone)*. Not usable while that same device is your input (for example a VR headset microphone streamed by Steam).
+- **VB-CABLE A+B** from VB-Audio: donationware, the download link is provided through the VB-Audio shop.
+- **Voicemeeter** virtual inputs.
+
+### Tips
+
+- To keep browsers and music players out of the virtual cable entirely, set their output to your headphones in Windows **Settings → System → Sound → App volume and device preferences**. Auto already bypasses stereo, but this also keeps them out of the shared mix with the game.
+- Remove any older HeSuVi or forwarding setup on CABLE Input first, otherwise audio is processed or heard twice.
+
+### Cable layout
+
 When the standard CABLE Output is stereo, the app selects the eight-channel CABLE Input loopback instead, including for previously saved selections. Other stereo sources display a warning.
 
 ## Build
@@ -57,17 +72,19 @@ game (7.1) -> VB-Cable (virtual 8-channel device)
            -> physical stereo device (e.g. a USB audio interface)
 ```
 
-It sounds good (measured, see [`docs/MEASUREMENTS.md`](docs/MEASUREMENTS.md)) but takes a lot of manual setup, has no single UI, and the output level jumps by about 20 dB when the chain is switched on. This project aims to replace the processing and routing middle of that chain with **one application and a one-click installer**.
+It sounds good (measured, see [`docs/MEASUREMENTS.md`](docs/MEASUREMENTS.md)) but takes a lot of manual setup, has no single UI, and the output level jumps by about 20 dB when the chain is switched on. This project replaces the processing and routing middle of that chain with **one application and an installer**; VB-Cable remains the only external piece.
 
 ## Goals
 
-- One app: receives 8 channels from a virtual device, convolves with HRIR profiles, outputs to the chosen physical device.
-- Reads 7-channel symmetric and 14-channel HeSuVi WAV profiles.
-- Fast A/B switching between profiles with automatic loudness matching.
-- Built-in equalizer, per-channel levels and virtual speaker positions.
-- "Everything through the effect" mode: stereo content (including system sounds) is upmixed and virtualised, similar to the one-button 7.1 mode of some USB headset sound cards.
-- Level compensation (normalisation + limiter) so switching the effect on or off does not change the loudness.
-- One-click installer that fetches the third-party pieces it needs from their official sources.
+- [x] One app: receives 8 channels from a virtual device, convolves with HRIR profiles, outputs to the chosen physical device.
+- [x] Reads 7-channel symmetric and 14-channel HeSuVi WAV profiles.
+- [x] Fast A/B switching between profiles with automatic loudness matching.
+- [x] Built-in equalizer, per-channel levels and virtual speaker positions.
+- [x] Level compensation (static per-profile gain + limiter) so switching the effect on or off does not change the loudness.
+- [x] Installer that fetches VB-Cable from the vendor and verifies it.
+- [x] Auto format that leaves stereo untouched and renders real surround content.
+- [ ] "Everything through the effect" mode as a one-click option: today it works by making CABLE Input the Windows default and enabling Upmix; per-application exclusions are missing.
+- [ ] Long-session and listening acceptance on more hardware (stage 6).
 
 ## Non-goals
 
@@ -99,5 +116,5 @@ GPL-3.0, see [`LICENSE`](LICENSE).
 
 This project is planned and written with the help of AI assistants. They are listed here for transparency; they are not repository contributors.
 
-- Claude (Anthropic): planning, analysis of test recordings, initial repository scaffold, review fixes (drift compensation, two-stage convolver, loudness matching, Auto format, noise channel test), Windows CI and release workflow.
+- Claude (Anthropic): planning, analysis of test recordings, initial repository scaffold, review fixes (drift compensation, two-stage convolver, loudness matching, Auto format, noise channel test), microphone routing panel, Windows CI and release workflow.
 - Codex (OpenAI): interface, audio engine, Windows integration, packaging and tests.
