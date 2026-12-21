@@ -6,8 +6,51 @@
 #include <numbers>
 #include <stdexcept>
 #include <string_view>
+#include <vector>
 
 namespace v71 {
+namespace {
+double bessel_i0(double x) {
+  double sum = 1, term = 1;
+  for (int k = 1; k < 30; ++k) {
+    term *= (x / (2 * k)) * (x / (2 * k));
+    sum += term;
+  }
+  return sum;
+}
+// Band-limited conversion to the engine rate with a Kaiser-windowed sinc
+// (32 taps on each side, beta 8). Runs once when a profile is loaded.
+std::vector<float> resample(const std::vector<float> &src, int hz) {
+  constexpr int half = 32;
+  constexpr double beta = 8;
+  const double ratio = double(hz) / rate;
+  // Upsampling keeps the full source band (exact at shared sample instants);
+  // downsampling filters slightly below the target Nyquist frequency.
+  const double cutoff = ratio <= 1 ? 1.0 : .97 / ratio;
+  const double norm = bessel_i0(beta);
+  std::vector<float> out((src.size() * rate + hz - 1) / hz);
+  for (size_t i = 0; i < out.size(); ++i) {
+    double pos = double(i) * ratio;
+    long centre = long(std::floor(pos));
+    double acc = 0;
+    for (long j = centre - half + 1; j <= centre + half; ++j) {
+      if (j < 0 || j >= long(src.size()))
+        continue;
+      double x = pos - double(j);
+      double t = x / half;
+      if (std::abs(t) >= 1)
+        continue;
+      double window = bessel_i0(beta * std::sqrt(1 - t * t)) / norm;
+      double arg = std::numbers::pi * cutoff * x;
+      double sinc = std::abs(arg) < 1e-9 ? 1 : std::sin(arg) / arg;
+      acc += src[size_t(j)] * cutoff * sinc * window;
+    }
+    out[i] = float(acc);
+  }
+  return out;
+}
+} // namespace
+
 Filters read_hrir(std::span<const unsigned char> wav) {
   auto require = [](bool ok) {
     if (!ok)
@@ -70,22 +113,18 @@ Filters read_hrir(std::span<const unsigned char> wav) {
         continue;
       }
       int k = index[c][ear] % channels;
-      auto sample = [&](size_t i) {
+      std::vector<float> src(frames);
+      for (size_t i = 0; i < frames; ++i) {
         auto v = u(data + (i * channels + k) * bytes, bytes);
         float x = type == 3 ? std::bit_cast<float>(v)
                             : std::bit_cast<int32_t>(v << (32 - 8 * bytes)) /
                                   2147483648.f;
         require(std::isfinite(x) && std::abs(x) < 64);
-        return x;
-      };
-      ir.resize((frames * rate + hz - 1) / hz);
-      for (size_t i = 0; i < ir.size(); ++i) {
-        double pos = double(i) * hz / rate;
-        size_t j = size_t(pos);
-        ir[i] = std::lerp(sample(j), j + 1 < frames ? sample(j + 1) : 0.f,
-                          float(pos - j));
-        energy += ir[i] * ir[i];
+        src[i] = x;
       }
+      ir = hz == rate ? src : resample(src, hz);
+      for (float x : ir)
+        energy += double(x) * x;
     }
   require(energy > 1e-10);
   return out;

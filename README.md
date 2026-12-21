@@ -2,7 +2,21 @@
 
 A free, open-source Windows utility that turns **any stereo headphone output into a virtual 7.1 sound card**: games and apps send 7.1 (or plain stereo) audio in, and the utility renders it to headphones with HRTF/HRIR convolution, an equalizer and level compensation.
 
-> **Windows x64 preview 0.1.3.** The native WASAPI pipeline and desktop UI are available for testing. Stage 6 listening and hardware acceptance are pending.
+> **Windows x64 preview 0.1.4.** The native WASAPI pipeline and desktop UI are available for testing. Stage 6 listening and hardware acceptance are pending.
+
+![Virtual 7.1 main window: HRIR profile, speaker layout and channel mixer while streaming](docs/images/main-window-0.1.4-v2.png)
+
+## Download
+
+Get `Virtual71-Setup.exe` or `Virtual71-portable.zip` from [Releases](https://github.com/shadowdark242-dev/Virtual-7.1-sound-card-utility/releases). Each release lists SHA-256 checksums. Builds of every push are also available as short-lived artifacts on the [Actions](https://github.com/shadowdark242-dev/Virtual-7.1-sound-card-utility/actions/workflows/windows.yml) page.
+
+## What it does
+
+- **Virtual 7.1 for headphones** on any stereo output (USB interface, onboard audio, DAC). Games send 7.1 or 5.1 to VB-Cable; the app convolves each speaker with an HRIR profile and plays the result on your device.
+- **Auto format follows the content.** Plain stereo (videos, music, voice chat) passes through untouched. When a game sends real surround audio, the spatial render fades in; it fades out a few seconds after the surround content stops. The status line shows what Auto detected.
+- **HeSuVi profiles** (7- and 14-channel WAV) from a local HeSuVi installation, A/B slots, loudness matching per profile, 10-band EQ, per-channel levels, draggable speaker positions, optional stereo upmix.
+- **Stable long sessions:** clock-drift compensation between the virtual cable and the output device, and a two-stage convolver that keeps long profiles cheap.
+- **Microphone path** with EQ, noise attenuation, gate and compressor (monitoring or a second virtual cable for chat).
 
 ## Run
 
@@ -18,9 +32,13 @@ Settings and diagnostic logs live in `%LOCALAPPDATA%\Virtual71`. Open **Settings
 
 **Show latency and DSP load** hides or displays the two performance readouts. The **Restart service** button restarts Windows Audio (Audiosrv) after administrator approval and refreshes the application audio devices. System audio is briefly interrupted.
 
-Channel meters show the selected speaker layout before its channel faders, and Master shows the processed stereo output. Format 7.1 keeps the eight channels separate. 5.1 folds each rear channel into its respective side channel. Stereo folds all channels into left/right and uses direct stereo playback unless Upmix is enabled. Auto follows the capture device layout. The cable itself stays configured for eight channels.
+Channel meters show the selected speaker layout before its channel faders, and Master shows the processed stereo output. Format 7.1 keeps the eight channels separate. 5.1 folds each rear channel into its respective side channel. Stereo folds all channels into left/right and uses direct stereo playback unless Upmix is enabled. The cable itself stays configured for eight channels.
 
-Test 7.1 speaks the name of each channel using the Windows speech voice, followed by a low-frequency tone for the subwoofer. The test respects the selected format, channel faders and Master. The local HeSuVi `test_surround.ogg` provides a fallback if speech synthesis is unavailable. If neither source is available, the app plays labeled tones.
+**Auto** uses the cable's layout but looks at the content: while only the front pair carries signal, audio bypasses the HRIR convolution and plays exactly as it would without the app (status: *Auto stereo · bypass*). Signal in the center, LFE, side or rear channels above -50 dB relative to the front pair fades the spatial render in within 0.2 s (status: *Auto 7.1* or *Auto 5.1*); it fades out over 0.6 s after 4 s without surround content. Manual 7.1 and 5.1 always render spatially, including plain stereo, which then sounds like two virtual front speakers. **Upmix** spreads stereo across all virtual speakers on purpose; enable it only if you want that effect.
+
+**Test 7.1** plays a short burst of pink noise on each speaker in turn, clockwise from front left (FL, FC, FR, SR, RR, RL, SL), then low-passed noise on the subwoofer. Clicking a speaker on the radar plays noise on that speaker only. Noise is much easier to localise than speech or a pure tone. The test respects the selected format, channel faders and Master.
+
+The first log line shows the version and build commit, for example `v0.1.4 (edc8987)`. Discontinuities during the first 2 s after a stream starts are logged as INFO startup events; later ones are warnings.
 
 When the standard CABLE Output is stereo, the app selects the eight-channel CABLE Input loopback instead, including for previously saved selections. Other stereo sources display a warning.
 
@@ -81,5 +99,5 @@ GPL-3.0, see [`LICENSE`](LICENSE).
 
 This project is planned and written with the help of AI assistants. They are listed here for transparency; they are not repository contributors.
 
-- Claude (Anthropic): planning, analysis of test recordings, initial repository scaffold.
+- Claude (Anthropic): planning, analysis of test recordings, initial repository scaffold, review fixes (drift compensation, two-stage convolver, loudness matching, Auto format, noise channel test), Windows CI and release workflow.
 - Codex (OpenAI): interface, audio engine, Windows integration, packaging and tests.

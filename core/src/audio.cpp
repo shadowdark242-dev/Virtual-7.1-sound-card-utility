@@ -5,10 +5,10 @@
 
 namespace v71 {
 constexpr float pi = std::numbers::pi_v<float>;
-void Convolver::fft(Spectrum &x, bool inverse) const noexcept {
-  constexpr int n = 2 * block;
-  for (int i = 1, j = 0; i < n; ++i) {
-    int k = n / 2;
+void Partitioned::fft(Complex *x, bool inverse) const noexcept {
+  const std::size_t m = 2 * n;
+  for (std::size_t i = 1, j = 0; i < m; ++i) {
+    std::size_t k = m / 2;
     while (j & k) {
       j ^= k;
       k /= 2;
@@ -17,67 +17,186 @@ void Convolver::fft(Spectrum &x, bool inverse) const noexcept {
     if (i < j)
       std::swap(x[i], x[j]);
   }
-  for (int len = 1; len < n; len *= 2)
-    for (int i = 0; i < n; i += 2 * len)
-      for (int j = 0; j < len; ++j) {
-        auto w = roots[j * block / len];
+  for (std::size_t len = 1; len < m; len *= 2)
+    for (std::size_t i = 0; i < m; i += 2 * len)
+      for (std::size_t j = 0; j < len; ++j) {
+        auto w = roots[j * n / len];
         auto t = x[i + j + len] * (inverse ? std::conj(w) : w);
         x[i + j + len] = x[i + j] - t;
         x[i + j] += t;
       }
   if (inverse)
-    for (auto &v : x)
-      v /= n;
+    for (std::size_t i = 0; i < m; ++i)
+      x[i] /= float(m);
 }
-Convolver::Convolver(const Filters &f) {
-  for (int i = 0; i < block; ++i)
-    roots[i] = std::polar(1.f, -pi * i / block);
+Partitioned::Partitioned(const Filters &f, std::size_t offset,
+                         std::size_t length, std::size_t partition)
+    : n(partition), size(2 * partition) {
+  roots.resize(n);
+  for (std::size_t i = 0; i < n; ++i)
+    roots[i] = std::polar(1.f, -pi * float(i) / float(n));
   for (int c = 0; c < 8; ++c)
     for (int e = 0; e < 2; ++e) {
-      auto &parts = impulses[c][e];
       const auto &ir = f[c][e];
-      parts.resize((ir.size() + block - 1) / block);
-      count = std::max(count, parts.size());
-      for (size_t i = 0; i < ir.size(); ++i)
-        parts[i / block][i % block] = ir[i];
-      for (auto &part : parts)
-        fft(part, false);
+      std::size_t stop = std::min(ir.size(), offset + length);
+      std::size_t used = stop > offset ? stop - offset : 0;
+      parts[c][e] = (used + n - 1) / n;
+      count = std::max(count, parts[c][e]);
+      auto &spectra = impulses[c][e];
+      spectra.assign(parts[c][e] * size, {});
+      for (std::size_t i = 0; i < used; ++i)
+        spectra[(i / n) * size + i % n] = ir[offset + i];
+      for (std::size_t p = 0; p < parts[c][e]; ++p)
+        fft(spectra.data() + p * size, false);
     }
   for (auto &channel : history)
-    channel.resize(count);
+    channel.assign(count * size, {});
+  for (int e = 0; e < 2; ++e) {
+    tail[e].assign(n, 0);
+    sums[e].assign(size, {});
+  }
 }
-void Convolver::run(const Frame *in, Stereo *out) noexcept {
-  Spectrum sums[2]{};
+void Partitioned::reset() noexcept {
+  for (auto &channel : history)
+    std::fill(channel.begin(), channel.end(), Complex{});
+  for (auto &t : tail)
+    std::fill(t.begin(), t.end(), 0.f);
+  cursor = 0;
+}
+void Partitioned::run(const Frame *in, Stereo *out) noexcept {
+  for (auto &s : sums)
+    std::fill(s.begin(), s.end(), Complex{});
   for (int c = 0; c < 8; ++c) {
-    auto &input = history[c][cursor];
-    input.fill({});
-    for (int i = 0; i < block; ++i)
+    if (!parts[c][0] && !parts[c][1])
+      continue;
+    auto *input = history[c].data() + cursor * size;
+    std::fill(input, input + size, Complex{});
+    for (std::size_t i = 0; i < n; ++i)
       input[i] = in[i][c];
     fft(input, false);
     for (int ear = 0; ear < 2; ++ear) {
-      auto &parts = impulses[c][ear];
-      for (size_t p = 0; p < parts.size(); ++p) {
-        auto &old = history[c][(cursor + count - p) % count];
-        for (int k = 0; k < 2 * block; ++k)
-          sums[ear][k] += old[k] * parts[p][k];
+      auto *acc = sums[ear].data();
+      for (std::size_t p = 0; p < parts[c][ear]; ++p) {
+        const auto *old = history[c].data() + ((cursor + count - p) % count) * size;
+        const auto *h = impulses[c][ear].data() + p * size;
+        for (std::size_t k = 0; k < size; ++k)
+          acc[k] += old[k] * h[k];
       }
     }
   }
   for (int e = 0; e < 2; ++e) {
-    fft(sums[e], true);
-    for (int i = 0; i < block; ++i) {
-      out[i][e] = sums[e][i].real() + tail[i][e];
-      tail[i][e] = sums[e][block + i].real();
+    fft(sums[e].data(), true);
+    for (std::size_t i = 0; i < n; ++i) {
+      out[i][e] = sums[e][i].real() + tail[e][i];
+      tail[e][i] = sums[e][n + i].real();
     }
   }
   cursor = (cursor + 1) % count;
 }
+Convolver::Convolver(const Filters &f) {
+  std::size_t longest = 0;
+  for (const auto &c : f)
+    for (const auto &ir : c)
+      longest = std::max(longest, ir.size());
+  if (longest <= 2 * split) {
+    head = Partitioned(f, 0, longest, block);
+    return;
+  }
+  // The tail stage needs one full 1024-frame chunk before it can run, so it
+  // starts exactly one chunk into the response and adds no latency.
+  static_assert(split >= tailBlock && tailBlock % block == 0);
+  head = Partitioned(f, 0, split, block);
+  rest = Partitioned(f, split, longest - split, tailBlock);
+  restIn.assign(tailBlock, Frame{});
+  restOut.assign(tailBlock, Stereo{});
+}
+void Convolver::run(const Frame *in, Stereo *out) noexcept {
+  head.run(in, out);
+  if (rest.empty())
+    return;
+  for (int i = 0; i < block; ++i) {
+    restIn[restPos + i] = in[i];
+    out[i][0] += restOut[restPos + i][0];
+    out[i][1] += restOut[restPos + i][1];
+  }
+  restPos += block;
+  if (restPos == tailBlock) {
+    rest.run(restIn.data(), restOut.data());
+    restPos = 0;
+  }
+}
 void Convolver::reset() noexcept {
-  for (auto &channel : history)
-    for (auto &partition : channel)
-      partition.fill({});
-  tail.fill({});
-  cursor = 0;
+  head.reset();
+  rest.reset();
+  std::fill(restIn.begin(), restIn.end(), Frame{});
+  std::fill(restOut.begin(), restOut.end(), Stereo{});
+  restPos = 0;
+}
+std::array<int, 8> channel_map(std::uint32_t mask, int channels) noexcept {
+  std::array<int, 8> map;
+  map.fill(-1);
+  channels = std::clamp(channels, 0, 8);
+  if (!mask || channels <= 2) {
+    for (int c = 0; c < channels; ++c)
+      map[c] = channels == 6 && c >= 4 ? c + 2 : c;
+    return map;
+  }
+  int c = 0;
+  for (int bit = 0; bit < 32 && c < channels; ++bit) {
+    std::uint32_t speaker = 1u << bit;
+    if (!(mask & speaker))
+      continue;
+    int dst = -1;
+    switch (speaker) {
+    case 0x1: dst = 0; break;   // front left
+    case 0x2: dst = 1; break;   // front right
+    case 0x4: dst = 2; break;   // front center
+    case 0x8: dst = 3; break;   // low frequency
+    case 0x10: dst = 4; break;  // back left
+    case 0x20: dst = 5; break;  // back right
+    case 0x40: dst = mask & 0x200 ? -1 : 6; break; // front left of center
+    case 0x80: dst = mask & 0x400 ? -1 : 7; break; // front right of center
+    case 0x200: dst = 6; break; // side left
+    case 0x400: dst = 7; break; // side right
+    default: break;             // back center, top speakers: dropped
+    }
+    map[c++] = dst;
+  }
+  return map;
+}
+float match_gain(const Filters &f) {
+  // Plain downmix weights per channel and ear (see Processor::process).
+  constexpr float g = .70710678f;
+  constexpr float w[8][2] = {{1, 0}, {0, 1}, {g, g}, {0, 0},
+                             {g, 0}, {0, g}, {g, 0}, {0, g}};
+  constexpr int points = 28; // four per octave, 100 Hz to about 10 kHz
+  double wet = 0, dry = 0;
+  for (int c = 0; c < 8; ++c) {
+    if (c == 3)
+      continue; // LFE is band-limited and handled separately
+    double channelWet = 0, channelDry = 0;
+    for (int e = 0; e < 2; ++e) {
+      channelDry += points * double(w[c][e]) * w[c][e];
+      for (int k = 0; k < points; ++k) {
+        double omega = 2 * std::numbers::pi * 100 * std::pow(2.0, k / 4.0) / rate;
+        const std::complex<double> step = std::polar(1.0, -omega);
+        std::complex<double> phase = 1, sum = 0;
+        for (float x : f[c][e]) {
+          sum += double(x) * phase;
+          phase *= step;
+        }
+        channelWet += std::norm(sum);
+      }
+    }
+    // Channels the profile does not render are left out of the comparison.
+    if (channelWet > 0) {
+      wet += channelWet;
+      dry += channelDry;
+    }
+  }
+  if (wet < 1e-12)
+    return 1;
+  return float(std::clamp(std::sqrt(dry / wet), .01, 10.0));
 }
 void Biquad::tune(float hz, float db) noexcept {
   float amp = std::pow(10.f, db / 40), w = 2 * pi * hz / rate;
@@ -94,7 +213,7 @@ float Biquad::step(float v) noexcept {
   return result;
 }
 Processor::Processor(const Filters &f, bool microphone)
-    : conv(f), mic(microphone) {
+    : conv(f), mic(microphone), correction(microphone ? 1.f : match_gain(f)) {
   const float w = 2 * pi * 111 / rate;
   const float alpha = std::sin(w) / std::sqrt(2.f);
   const float norm = 1 / (1 + alpha);
@@ -106,10 +225,11 @@ Processor::Processor(const Filters &f, bool microphone)
 }
 void Processor::set(const Controls &p) noexcept {
   if (p.format != params.format || p.surround != params.surround ||
-      p.upmix != params.upmix) {
+      p.upmix != params.upmix || p.automatic != params.automatic) {
     conv.reset();
-    refPower = wetPower = 0;
-    correction = 1;
+    autoHold = 0;
+    autoMix = 0;
+    autoActive = false;
   }
   if (p.test != params.test)
     tone = 0;
@@ -136,6 +256,30 @@ void Processor::process(std::span<const Frame, block> in,
         if (std::abs(frame[k]) > .0001f)
           multiHold = rate;
   }
+  // Auto: plain stereo (nothing in C, LFE, sides or backs relative to the
+  // front pair) bypasses the convolution; real surround content fades it in
+  // quickly and it fades out only after a few seconds without surround.
+  const bool autoBypass = !mic && p.automatic && !p.upmix && p.test < 0 &&
+                          p.surround && (p.format == 8 || p.format == 6);
+  float autoTarget = 1;
+  if (autoBypass) {
+    double front = 0, around = 0;
+    for (const auto &frame : in) {
+      front += double(frame[0]) * frame[0] + double(frame[1]) * frame[1];
+      for (int k = 2; k < 8; ++k)
+        around += double(frame[k]) * frame[k];
+    }
+    const double relative = std::pow(10.0, autoRelativeDb / 10);
+    const double floorPower = block * std::pow(10.0, autoFloorDb / 10);
+    if (around > floorPower && around > front * relative)
+      autoHold = int(autoHoldSeconds * rate);
+    else
+      autoHold = std::max(0, autoHold - block);
+    autoTarget = autoHold > 0 ? 1.f : 0.f;
+    if (autoTarget > 0 && autoMix == 0)
+      conv.reset(); // start the spatial path from a clean state
+    autoActive = autoTarget > 0;
+  }
   bool stereo = p.format == 2 ||
                 (p.upmix && (p.format == 8 || p.format == 6) && multiHold == 0);
   for (int i = 0; i < block; ++i) {
@@ -152,8 +296,8 @@ void Processor::process(std::span<const Frame, block> in,
       if (tone < rate * 3 / 4) {
         float ramp =
             std::min({1.f, tone / 480.f, (rate * 3 / 4 - tone) / 480.f});
-        s[p.test] = .35f * ramp *
-                    std::sin(2 * pi * (p.test == 3 ? 70 : 440) * tone / rate);
+        // Broadband noise is far easier to localise than a sine tone.
+        s[p.test] = 1.2f * ramp * noise.next();
         ++tone;
       }
     }
@@ -194,10 +338,27 @@ void Processor::process(std::span<const Frame, block> in,
     }
   }
   bool spatial = !mic && p.surround && (p.format != 2 || p.upmix);
+  bool blended = false;
+  if (spatial && autoBypass && autoTarget == 0 && autoMix == 0)
+    spatial = false; // stereo source: leave it untouched
   if (spatial)
     conv.run(source.data(), out.data());
   else
     std::copy(direct.begin(), direct.end(), out.begin());
+  if (spatial && autoBypass) {
+    // Crossfade between the plain mix and the spatial render. The match gain
+    // is applied here so both sides of the fade have the same loudness.
+    const float wetGain = p.match ? correction : 1.f;
+    const float step =
+        autoTarget > autoMix ? 1.f / (autoAttack * rate) : 1.f / (autoRelease * rate);
+    for (int i = 0; i < block; ++i) {
+      autoMix = autoTarget > autoMix ? std::min(autoTarget, autoMix + step)
+                                     : std::max(autoTarget, autoMix - step);
+      for (int e = 0; e < 2; ++e)
+        out[i][e] = autoMix * wetGain * out[i][e] + (1 - autoMix) * direct[i][e];
+    }
+    blended = true;
+  }
   for (int i = 0; i < block; ++i) {
     auto &pair = out[i];
     for (int e = 0; e < 2; ++e) {
@@ -207,16 +368,8 @@ void Processor::process(std::span<const Frame, block> in,
         pair[e] = 0;
     }
     float gain = p.gain[8];
-    if (spatial && p.match) {
-      auto power = [](Stereo v) { return v[0] * v[0] + v[1] * v[1]; };
-      refPower += .00008f * (power(direct[i]) - refPower);
-      wetPower += .00008f * (power(pair) - wetPower);
-      if (wetPower > 1e-8f)
-        correction +=
-            .00012f * (std::clamp(std::sqrt(refPower / wetPower), .05f, 4.f) -
-                       correction);
+    if (spatial && p.match && !blended)
       gain *= correction;
-    }
     float peak = std::max(std::abs(pair[0]), std::abs(pair[1])) * gain;
     float prev = env;
     env = std::max(peak, env * releaseFactor);
@@ -242,5 +395,64 @@ void Processor::process(std::span<const Frame, block> in,
     for (auto &x : pair)
       x = std::clamp(x * gain, -1.f, 1.f);
   }
+}
+int Processor::detected() const noexcept {
+  if (mic || !params.automatic)
+    return 0;
+  if (params.upmix)
+    return params.format;
+  return autoActive || autoMix > 0 ? params.format : 2;
+}
+float PinkNoise::next() noexcept {
+  state ^= state << 13;
+  state ^= state >> 17;
+  state ^= state << 5;
+  const float white = float(int32_t(state)) / 2147483648.f;
+  b[0] = .99886f * b[0] + white * .0555179f;
+  b[1] = .99332f * b[1] + white * .0750759f;
+  b[2] = .96900f * b[2] + white * .1538520f;
+  b[3] = .86650f * b[3] + white * .3104856f;
+  b[4] = .55000f * b[4] + white * .5329522f;
+  b[5] = -.7616f * b[5] - white * .0168980f;
+  const float pink =
+      b[0] + b[1] + b[2] + b[3] + b[4] + b[5] + b[6] + white * .5362f;
+  b[6] = white * .115926f;
+  // First-order high-pass at about 40 Hz removes the DC and sub-bass drift.
+  constexpr float r = .9948f;
+  const float out = pink - last + r * hp;
+  last = pink;
+  hp = out;
+  return out * .068f;
+}
+std::vector<Frame> channel_test(float burstSeconds) {
+  const int burst = int(burstSeconds * rate), gap = rate * 3 / 10,
+            ramp = rate / 100;
+  std::vector<Frame> frames;
+  frames.reserve(std::size_t(8 * (burst + gap)));
+  PinkNoise noise;
+  Biquad low; // the LFE burst is low-passed noise
+  {
+    const float w = 2 * pi * 90.f / rate, alpha = std::sin(w) / std::sqrt(2.f),
+                norm = 1 / (1 + alpha);
+    low.a = low.c = (1 - std::cos(w)) * norm * .5f;
+    low.b = 2 * low.a;
+    low.d = -2 * std::cos(w) * norm;
+    low.e = (1 - alpha) * norm;
+  }
+  for (int slot : channel_test_order) {
+    for (int i = 0; i < burst + gap; ++i) {
+      Frame f{};
+      if (i < burst) {
+        const float edge = std::min({1.f, float(i) / ramp, float(burst - i) / ramp});
+        const float shaped = .5f - .5f * std::cos(pi * edge);
+        float x = noise.next();
+        if (slot == 3)
+          x = 3.f * low.step(x);
+        f[slot] = 1.2f * shaped * x;
+      }
+      frames.push_back(f);
+    }
+  }
+  return frames;
 }
 } // namespace v71
