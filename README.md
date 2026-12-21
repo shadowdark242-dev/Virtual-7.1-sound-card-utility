@@ -4,6 +4,8 @@ A free, open-source Windows utility that turns **any stereo headphone output int
 
 > **Windows x64 preview 0.1.4.** The native WASAPI pipeline and desktop UI are available for testing. Stage 6 listening and hardware acceptance are pending.
 
+![Virtual 7.1 main window: HRIR profile, speaker layout and channel mixer while streaming](docs/images/screenshot.png)
+
 ## Download
 
 Get `Virtual71-Setup.exe` or `Virtual71-portable.zip` from [Releases](https://github.com/shadowdark242-dev/Virtual-7.1-sound-card-utility/releases). Each release lists SHA-256 checksums. Builds of every push are also available as short-lived artifacts on the [Actions](https://github.com/shadowdark242-dev/Virtual-7.1-sound-card-utility/actions/workflows/windows.yml) page.
