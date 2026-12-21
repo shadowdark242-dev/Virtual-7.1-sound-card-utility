@@ -4,7 +4,7 @@ A free, open-source Windows utility that turns **any stereo headphone output int
 
 > **Windows x64 preview 0.1.4.** The native WASAPI pipeline and desktop UI are available for testing. Stage 6 listening and hardware acceptance are pending.
 
-![Virtual 7.1 main window: HRIR profile, speaker layout and channel mixer while streaming](docs/images/main-window-0.1.4.png)
+![Virtual 7.1 main window: HRIR profile, speaker layout and channel mixer while streaming](docs/images/main-window-0.1.4-v2.png)
 
 ## Download
 
