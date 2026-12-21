@@ -1,12 +1,15 @@
 name: windows
 
 # Builds the Windows app and installer with win/build.ps1, runs the tests and
-# uploads the result. Public repository: standard runners are free.
+# uploads the result. On a published release the files are attached to it.
+# Public repository: standard runners are free.
 on:
   push:
     branches: [main, windows-audio-preview, review-fixes]
   pull_request:
   workflow_dispatch:
+  release:
+    types: [published]
 
 permissions:
   contents: read
@@ -46,10 +49,29 @@ jobs:
           clang++ --version
           ./win/build.ps1
 
+      - name: Checksums
+        shell: pwsh
+        run: |
+          Get-ChildItem out -File | Where-Object Name -ne 'SHA256SUMS.txt' | Sort-Object Name |
+            ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName).Hash.ToLower(), $_.Name } |
+            Set-Content -Encoding ascii out/SHA256SUMS.txt
+          Get-Content out/SHA256SUMS.txt
+
       - name: Upload build
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: Virtual71-windows-${{ github.sha }}
           path: out/*
-          retention-days: 14
+          retention-days: 7
           if-no-files-found: error
+
+      - name: Attach to release
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.event.release.tag_name }}" out/Virtual71-Setup.exe out/Virtual71-portable.zip out/SHA256SUMS.txt --clobber --repo "${{ github.repository }}"
+
+    permissions:
+      contents: write
