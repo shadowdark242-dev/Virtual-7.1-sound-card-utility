@@ -97,7 +97,10 @@ void Resampler::skip(double frames) noexcept {
   position = std::min(position + std::max(frames, 0.0), double(written));
 }
 
-void DriftController::reset() noexcept { *this = DriftController{}; }
+void DriftController::reset() noexcept { *this = DriftController{floor}; }
+void DriftController::starved() noexcept {
+  extra = std::min(extra + starveStep, maxExtra);
+}
 double DriftController::update(double queued, double seconds) noexcept {
   seconds = std::clamp(seconds, 0.0, .5);
   if (warm < warmup) {
@@ -106,16 +109,18 @@ double DriftController::update(double queued, double seconds) noexcept {
     sum += queued * seconds;
     weight += seconds;
     if (warm >= warmup && weight > 0) {
-      goal = sum / weight;
-      smooth = goal;
+      smooth = sum / weight;
+      goal = std::max(smooth, floor);
     }
     current = 1;
     return current;
   }
   smooth += (queued - smooth) * (1 - std::exp(-seconds / smoothing));
-  const double error = (smooth - goal) / rate; // seconds of extra queue
-  integral = std::clamp(integral + ki * error * seconds, -maxDeviation,
-                        maxDeviation);
+  const double error = (smooth - target()) / rate; // seconds of extra queue
+  // Do not integrate while moving to a new level, which would overshoot.
+  if (std::abs(error) < .005)
+    integral = std::clamp(integral + ki * error * seconds, -maxDeviation,
+                          maxDeviation);
   current = 1 + std::clamp(kp * error + integral, -maxDeviation, maxDeviation);
   return current;
 }

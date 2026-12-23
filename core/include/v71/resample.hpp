@@ -39,17 +39,25 @@ private:
 class DriftController {
 public:
   static constexpr double maxDeviation = .002; // 2000 ppm, about 3.5 cents
+  static constexpr double starveStep = rate * .005, maxExtra = rate * .025;
+  // `minimum`: lowest queue level to hold, in frames. A level learned from a
+  // lucky start can be too small once the two device periods slide past each
+  // other, so the learned level never goes below this.
+  explicit DriftController(double minimum = 0) noexcept : floor(minimum) {}
   void reset() noexcept;
+  // Call when the device ran dry: raises the held level by 5 ms, up to 25 ms.
+  void starved() noexcept;
   // `queued`: frames waiting in the FIFO plus the device buffer.
   // `seconds`: time since the previous call. Returns the read ratio.
   double update(double queued, double seconds) noexcept;
   bool locked() const noexcept { return warm >= warmup; }
-  double target() const noexcept { return goal; }
+  double target() const noexcept { return goal + extra; }
   double ratio() const noexcept { return current; }
 
 private:
   static constexpr double warmup = 2, smoothing = .5, kp = .1,
                           ki = kp * kp / 4;
+  double floor = 0, extra = 0;
   double warm = 0, sum = 0, weight = 0, goal = 0, smooth = 0, integral = 0,
          current = 1;
 };

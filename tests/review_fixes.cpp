@@ -168,6 +168,63 @@ static void resampler_is_transparent_at_unity() {
   check(fifo.buffered() == 0 && fifo.available(1) == 0, "skip to end");
 }
 
+// Two event-driven devices with 10 ms periods whose clocks differ by 34 ppm:
+// the periods slide past each other about every 290 s. Wake-ups are jittered.
+// Returns the number of times the output device ran dry in `seconds`.
+static int sliding_periods(double minimum, bool adapt, double seconds) {
+  constexpr int period = rate / 100, capacity = 1056;
+  Resampler fifo;
+  DriftController control(minimum);
+  std::mt19937 rng(3);
+  std::exponential_distribution<double> jitter(1 / .0006);
+  std::vector<Stereo> chunk(block), out(capacity);
+  double inClock = 0, outClock = .0003, inWake = 0, outWake = .0003, last = 0;
+  int partial = 0, padding = 0, dry = 0;
+  bool started = false;
+  while (std::min(inWake, outWake) < seconds) {
+    const bool capture = inWake <= outWake;
+    const double now = capture ? inWake : outWake;
+    if (capture) {
+      for (partial += period; partial >= block; partial -= block)
+        fifo.push(chunk.data(), block);
+      inClock += .01 * (1 + 34e-6);
+      inWake = std::max(now, inClock + std::min(jitter(rng), .008));
+    } else {
+      outClock += .01;
+      outWake = std::max(now, outClock + std::min(jitter(rng), .008));
+      if (started) {
+        if (padding < period) {
+          ++dry;
+          if (adapt)
+            control.starved();
+          started = false;
+        }
+        padding = std::max(0, padding - period);
+      }
+    }
+    if (!started && fifo.buffered() < period + block)
+      continue;
+    started = true;
+    const double ratio = control.ratio();
+    const auto n = std::min(fifo.available(ratio), std::size_t(capacity - padding));
+    padding += int(fifo.pull(out.data(), n, ratio));
+    control.update(fifo.buffered() + padding, now - last);
+    last = now;
+  }
+  return dry;
+}
+static void queue_margin_survives_sliding_periods() {
+  const double margin = 1056 + rate / 100 + block;
+  const int before = sliding_periods(0, false, 600);
+  const int adaptive = sliding_periods(0, true, 600);
+  const int after = sliding_periods(margin, true, 600);
+  std::printf("sliding periods, 10 min: dry %d learned level only, %d adaptive, "
+              "%d with margin\n", before, adaptive, after);
+  check(before > 10, "simulation no longer reproduces the field dropouts");
+  check(adaptive < before / 2, "adapting the level does not help");
+  check(after <= 3, "device still runs dry with the margin");
+}
+
 int main() {
   try {
     long_profile_matches_direct_convolution();
@@ -175,6 +232,7 @@ int main() {
     loudness_match_is_static_and_sensible();
     resampler_is_transparent_at_unity();
     drift_is_absorbed_without_drops();
+    queue_margin_survives_sliding_periods();
   } catch (const std::exception &e) {
     std::fprintf(stderr, "FAILED: %s\n", e.what());
     return 1;

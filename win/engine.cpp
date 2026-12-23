@@ -294,7 +294,9 @@ void Engine::stream(Route r, Controls p, std::stop_token stopToken) {
   // Capture and render run on different clocks. The resampler absorbs the
   // difference so the queue neither grows nor runs dry over time.
   Resampler fifo(1 << 15);
-  DriftController drift;
+  // One full device buffer plus one period and one DSP block.
+  const double margin = double(output.capacity + rate / 100 + block);
+  DriftController drift(margin);
   std::vector<Stereo> scratch(output.capacity);
   const auto map = channel_map(input.mask, input.n);
   unsigned filled = 0;
@@ -448,6 +450,7 @@ void Engine::stream(Route r, Controls p, std::stop_token stopToken) {
     if (!padding && started && event == WAIT_OBJECT_0 + 1 &&
         fifo.available(ratio) == 0) {
       ++drops;
+      drift.starved();
       // Re-prime one period after starvation to break repeated underruns.
       check(output.client->Stop());
       started = false;
@@ -458,9 +461,9 @@ void Engine::stream(Route r, Controls p, std::stop_token stopToken) {
     const double queued = fifo.buffered() + padding;
     const double ceiling = drift.locked()
                                ? drift.target() + rate / 20
-                               : double(output.capacity + rate / 50 + block);
+                               : margin + rate / 50;
     if (queued > ceiling) {
-      fifo.skip(queued - (drift.locked() ? drift.target() : ceiling - rate / 50));
+      fifo.skip(queued - (drift.locked() ? drift.target() : margin));
       ++drops;
       ++overruns;
     }
