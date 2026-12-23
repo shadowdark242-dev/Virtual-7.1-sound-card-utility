@@ -2,7 +2,7 @@
 
 A free, open-source Windows utility that turns **any stereo headphone output into a virtual 7.1 sound card**: games and apps send 7.1 (or plain stereo) audio in, and the utility renders it to headphones with HRTF/HRIR convolution, an equalizer and level compensation.
 
-> **Windows x64 preview 0.1.4.** Tested by the maintainer on a PreSonus Studio 24c: a full gaming session without audible clicks or defects. The microphone path and some settings are not yet tested on hardware. Formal stage 6 acceptance is pending.
+> **Windows x64 preview 0.1.5.** Tested by the maintainer on a PreSonus Studio 24c. Version 0.1.4 ran one 4-hour session without dropouts, but logged 331 short dropouts in another 7-hour session; 0.1.5 holds a larger queue to fix this and still needs a long session on hardware. The microphone path and some settings are not yet tested on hardware. Formal stage 6 acceptance is pending.
 
 ![Virtual 7.1 main window: HRIR profile, speaker layout and channel mixer while streaming](docs/images/main-window-0.1.4-v2.png)
 
@@ -38,7 +38,7 @@ Channel meters show the selected speaker layout before its channel faders, and M
 
 **Test 7.1** plays a short burst of pink noise on each speaker in turn, clockwise from front left (FL, FC, FR, SR, RR, RL, SL), then low-passed noise on the subwoofer. Clicking a speaker on the radar plays noise on that speaker only. Noise is much easier to localise than speech or a pure tone. The test respects the selected format, channel faders and Master.
 
-The first log line shows the version and build commit, for example `v0.1.4 (edc8987)`. Discontinuities during the first 2 s after a stream starts are logged as INFO startup events; later ones are warnings.
+The first log line shows the version and build commit, for example `v0.1.5 (1a2b3c4)`. Discontinuities during the first 2 s after a stream starts are logged as INFO startup events; later ones are warnings.
 
 ### Microphone in chat apps
 

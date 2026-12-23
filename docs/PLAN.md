@@ -1,6 +1,6 @@
 # Plan
 
-Status: Windows 0.1.4 preview. Stages 1–5 and 7 have initial implementations. Stage 6 is pending. Last updated 2026-12-20.
+Status: Windows 0.1.5 preview. Stages 1–5 and 7 have initial implementations. Stage 6 is pending. Last updated 2026-12-20.
 
 ## Implementation notes
 
@@ -9,7 +9,7 @@ Status: Windows 0.1.4 preview. Stages 1–5 and 7 have initial implementations. 
 - Profile changes prepare a new convolver outside the audio callback and crossfade for 512 frames. The mixer uses gain and stereo panning approximations for speaker movement. The level matcher is a static gain per profile, computed once at load from the profile's response at four points per octave between 100 Hz and 10 kHz against the plain downmix weights. It does not ride the signal, so it cannot pump. It is still an approximation to perceptual loudness. The limiter is sample-peak based.
 - The mic path has independent EQ, gain, mono routing, adaptive level-based noise attenuation, transient suppression, gate and compression. Chat routing requires an available virtual output. The app does not include a microphone driver.
 - Automatic 7.1 format configuration is opt-in and uses the undocumented Windows IPolicyConfig ABI. If unavailable, Windows Sound provides manual configuration. VB-Cable setup is launched explicitly from Settings, checks the official package digest and publisher, and leaves elevation, reboot and driver removal to the user.
-- Capture and render clocks are reconciled by a band-limited variable-ratio resampler (32-tap Kaiser sinc) driven by a PI controller. The controller learns the natural queue depth during the first two seconds and holds it; the ratio is limited to +/-2000 ppm. Hard resynchronisation only happens if the queue exceeds that level by 50 ms.
+- Capture and render clocks are reconciled by a band-limited variable-ratio resampler (32-tap Kaiser sinc) driven by a PI controller. The controller learns the natural queue depth during the first two seconds, but never holds less than one device buffer plus one period and one block (about 35 ms), and raises the level by 5 ms (up to 25 ms) whenever the device runs dry. A field log of 0.1.4 showed clusters of dropouts about every 290 s when a start-up resync left only 12-24 ms queued; the ratio is limited to +/-2000 ppm. Hard resynchronisation only happens if the queue exceeds that level by 50 ms.
 - Format Auto follows the content, not just the endpoint: while only the front pair carries signal the HRIR convolution is bypassed and the audio plays untouched. Energy in C, LFE, sides or backs above -50 dB relative to the front pair (and above -90 dBFS) fades the spatial render in over 0.2 s; it fades out over 0.6 s after 4 s without surround content. The status line shows "Auto 7.1", "Auto 5.1" or "Auto stereo · bypass". Upmix in Auto, and the manual 7.1/5.1 formats, always render spatially.
 - The channel test plays band-limited pink-noise bursts (0.9 s, about -18 dBFS) clockwise from front left, then low-passed noise on the LFE. Single-speaker tests also use noise. Speech synthesis is no longer used.
 - The window and the first log line show the version and the short commit of the build. Discontinuities in the first 2 s after a stream starts are logged as INFO startup events, not warnings.
